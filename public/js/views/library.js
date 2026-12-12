@@ -1,7 +1,7 @@
 import { api } from '../api.js';
-import { state } from '../state.js';
-import { esc, $, $$, country, toast, toastError } from '../ui.js';
-import { poster } from '../components.js';
+import { state, go } from '../state.js';
+import { esc, $, $$, img, icon, country, toast, toastError } from '../ui.js';
+import { poster, openShare } from '../components.js';
 
 const TABS = [
   ['watchlist', 'À voir', 'Ta liste est vide. Ajoute des titres avec « À voir » depuis une recherche ou une fiche.'],
@@ -9,11 +9,22 @@ const TABS = [
   ['loved', 'Adorés', 'Tes coups de cœur apparaîtront ici. Ce sont eux qui comptent le plus dans tes suggestions.'],
   ['liked', 'Aimés', 'Rien ici pour le moment.'],
   ['disliked', 'Pas aimés', "Les titres que tu n'as pas aimés ou que tu as écartés. Ils ne te seront plus proposés."],
+  ['listes', 'Mes listes', ''],
   ['gouts', 'Mes goûts', ''],
 ];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function render(el, tab = 'watchlist') {
-  if (!TABS.some(([k]) => k === tab)) tab = 'watchlist';
+const SORTS = [
+  ['recent', 'Ajout récent', (a, b) => String(b.markedAt || '').localeCompare(String(a.markedAt || ''))],
+  ['title', 'Titre', (a, b) => a.title.localeCompare(b.title, 'fr')],
+  ['rating', 'Note TMDB', (a, b) => (b.vote || 0) - (a.vote || 0)],
+  ['short', 'Les plus courts', (a, b) => (a.runtime || 999) - (b.runtime || 999)],
+  ['year', 'Les plus récents', (a, b) => (b.year || 0) - (a.year || 0)],
+];
+
+export async function render(el, param = 'watchlist') {
+  const listId = UUID_RE.test(param) ? param : null;
+  const tab = listId ? 'listes' : TABS.some(([k]) => k === param) ? param : 'watchlist';
   el.innerHTML = `<div class="page">
     <h1 class="h-page">Ma liste</h1>
     <nav class="tabs tabs-page" aria-label="Listes">${TABS.map(([k, label]) => `<a href="#/liste/${k}" ${k === tab ? 'aria-current="page"' : ''}>${label}<span class="tab-count" data-count="${k}"></span></a>`).join('')}</nav>
@@ -24,6 +35,8 @@ export async function render(el, tab = 'watchlist') {
   const cur = $('.tabs [aria-current]', el);
   if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - 16;
   if (tab === 'gouts') return taste(box);
+  if (listId) return customList(box, listId);
+  if (tab === 'listes') return listsOverview(box);
 
   const data = await api.get(`/library?list=${tab}`);
   for (const [k, n] of Object.entries(data.counts)) {
@@ -32,28 +45,156 @@ export async function render(el, tab = 'watchlist') {
   }
   box.removeAttribute('aria-busy');
   const empty = TABS.find(([k]) => k === tab)[2];
-  const paint = (filter) => {
-    const items = data.items.filter((i) => filter === 'all' || i.media === filter);
-    $('.grid', box).innerHTML = items.length ? items.map((i) => poster(i)).join('') : `<p class="empty-inline">${esc(empty)}</p>`;
-  };
-  box.innerHTML = `${data.items.length ? `<div class="seg seg-sm" role="radiogroup" aria-label="Filtrer">
-      <label><input type="radio" name="f" value="all" checked><span>Tout</span></label>
-      <label><input type="radio" name="f" value="movie"><span>Films</span></label>
-      <label><input type="radio" name="f" value="tv"><span>Séries</span></label></div>` : ''}
-    <div class="grid"></div>`;
-  paint('all');
-  $$('input[name=f]', box).forEach((r) => r.addEventListener('change', () => paint(r.value)));
+  const grid = mountGrid(box, data.items, { empty, availability: tab });
   // Un titre retiré de la liste en cours disparaît de la grille.
   const onMark = (e) => {
     const { ref, mark } = e.detail;
     const still = { watchlist: mark?.watchlist, seen: mark?.seen, loved: mark?.rating === 2, liked: mark?.rating === 1, disliked: mark?.rating === -1 || mark?.hidden }[tab];
-    if (!still) {
-      data.items = data.items.filter((i) => i.ref !== ref);
-      $(`.grid [data-ref="${CSS.escape(ref)}"]`, box)?.remove();
-    }
+    if (!still) grid.remove(ref);
   };
   window.addEventListener('mf:mark', onMark);
   return () => window.removeEventListener('mf:mark', onMark);
+}
+
+/**
+ * Grille d'affiches avec filtre (films, séries), tri, et « sur mes plateformes » quand la personne en a.
+ * La disponibilité arrive après la grille : elle demande la fiche de chaque titre.
+ */
+function mountGrid(box, items, { empty, availability, removable = null }) {
+  const hasServices = (state.me?.user.providers || []).length > 0;
+  const opts = { media: 'all', sort: 'recent', mine: false };
+  let services = null;
+  box.innerHTML = `${
+    items.length
+      ? `<div class="lib-tools">
+      <div class="seg seg-sm" role="radiogroup" aria-label="Filtrer">
+        <label><input type="radio" name="f" value="all" checked><span>Tout</span></label>
+        <label><input type="radio" name="f" value="movie"><span>Films</span></label>
+        <label><input type="radio" name="f" value="tv"><span>Séries</span></label></div>
+      <label class="lib-sort"><span class="sr">Trier</span><select name="sort">${SORTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      ${hasServices ? `<label class="check lib-mine"><input type="checkbox" name="mine" disabled><span>Sur mes plateformes <small data-mine-note>(vérification…)</small></span></label>` : ''}
+    </div>`
+      : ''
+  }<div class="grid"></div>`;
+  const paint = () => {
+    const sorter = SORTS.find(([k]) => k === opts.sort)[2];
+    const list = items.filter((i) => (opts.media === 'all' || i.media === opts.media) && (!opts.mine || services?.[i.ref])).sort(sorter);
+    $('.grid', box).innerHTML = list.length
+      ? list.map((i) => (removable ? `<div class="lib-item">${poster(i)}<button type="button" class="link small" data-remove="${esc(i.ref)}">Retirer</button></div>` : poster(i))).join('')
+      : `<p class="empty-inline">${esc(opts.mine ? 'Aucun titre de cette liste n’est inclus dans tes abonnements pour le moment.' : empty)}</p>`;
+  };
+  paint();
+  $$('input[name=f]', box).forEach((r) => r.addEventListener('change', () => ((opts.media = r.value), paint())));
+  $('select[name=sort]', box)?.addEventListener('change', (e) => ((opts.sort = e.target.value), paint()));
+  const mine = $('input[name=mine]', box);
+  mine?.addEventListener('change', () => ((opts.mine = mine.checked), paint()));
+  if (mine && items.length) {
+    api
+      .get(`/library/availability?list=${encodeURIComponent(availability)}`)
+      .then((r) => {
+        services = r.services;
+        mine.disabled = false;
+        const n = items.filter((i) => services[i.ref]).length;
+        $('[data-mine-note]', box).textContent = `(${n})`;
+      })
+      .catch(() => ($('[data-mine-note]', box).textContent = '(indisponible)'));
+  }
+  if (removable) {
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-remove]');
+      if (!b) return;
+      const it = items.find((i) => i.ref === b.dataset.remove);
+      try {
+        await removable(it);
+        items = items.filter((i) => i !== it);
+        paint();
+      } catch (err) {
+        toastError(err);
+      }
+    });
+  }
+  return {
+    remove(ref) {
+      items = items.filter((i) => i.ref !== ref);
+      $(`.grid [data-ref="${CSS.escape(ref)}"]`, box)?.remove();
+    },
+  };
+}
+
+async function listsOverview(box) {
+  const { lists } = await api.get('/lists');
+  box.removeAttribute('aria-busy');
+  box.innerHTML = `<form class="lib-new" autocomplete="off"><label class="sr" for="new-list">Nom de la nouvelle liste</label>
+      <input id="new-list" name="name" maxlength="60" placeholder="Pour Noël, Avec les enfants, À revoir…" required>
+      <button class="btn btn-lamp btn-sm" type="submit">${icon('plus')}<span>Nouvelle liste</span></button></form>
+    ${
+      lists.length
+        ? `<ul class="lists">${lists
+            .map(
+              (l) => `<li><a href="#/liste/l/${esc(l.id)}"><span class="lists-art">${l.posters.slice(0, 3).map((p) => `<img src="${img(p, 'w185')}" alt="" loading="lazy">`).join('') || `<span class="lists-ph">${icon('list')}</span>`}</span>
+          <span class="lists-text"><b>${esc(l.name)}</b><small>${l.count} titre${l.count > 1 ? 's' : ''}${l.shared ? ' · partagée' : ''}</small></span></a></li>`
+            )
+            .join('')}</ul>`
+        : '<p class="empty-inline">Range tes titres comme tu veux : une liste pour les soirées en famille, une autre pour les films à revoir. Ajoute un titre depuis sa fiche, bouton « Listes ».</p>'
+    }`;
+  $('.lib-new', box).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const { list } = await api.post('/lists', { name: e.target.name.value });
+      go(`#/liste/l/${list.id}`);
+    } catch (err) {
+      toastError(err);
+    }
+  });
+}
+
+async function customList(box, id) {
+  let l;
+  try {
+    l = await api.get(`/lists/${id}`);
+  } catch (err) {
+    box.innerHTML = `<div class="empty"><h2>Liste introuvable</h2><p>${esc(err.message)}</p><a class="btn" href="#/liste/listes">Mes listes</a></div>`;
+    return;
+  }
+  box.removeAttribute('aria-busy');
+  box.innerHTML = `<header class="lib-head">
+      <a class="link" href="#/liste/listes">${icon('back')} Mes listes</a>
+      <h2 class="lib-title">${esc(l.name)}</h2>
+      <div class="lib-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-share>${icon('share')}<span>${l.share ? 'Partagée' : 'Partager'}</span></button>
+        <button type="button" class="btn btn-ghost btn-sm" data-rename>${icon('edit')}<span>Renommer</span></button>
+        <button type="button" class="link danger" data-delete>Supprimer la liste</button>
+      </div>
+    </header><div data-grid></div>`;
+  mountGrid($('[data-grid]', box), l.items, {
+    empty: 'Cette liste est vide. Ajoute des titres depuis leur fiche, bouton « Listes ».',
+    availability: `l:${l.id}`,
+    removable: (it) => api.del(`/lists/${l.id}/items/${it.media}/${it.id}`),
+  });
+  $('[data-share]', box).addEventListener('click', () =>
+    openShare('list', l.id, { onChange: (token) => ($('[data-share] span', box).textContent = token ? 'Partagée' : 'Partager') })
+  );
+  $('[data-rename]', box).addEventListener('click', async () => {
+    const name = prompt('Nouveau nom de la liste', l.name);
+    if (!name || name.trim() === l.name) return;
+    try {
+      await api.patch(`/lists/${l.id}`, { name });
+      l.name = name.trim();
+      $('.lib-title', box).textContent = l.name;
+    } catch (err) {
+      toastError(err);
+    }
+  });
+  $('[data-delete]', box).addEventListener('click', async () => {
+    if (!confirm(`Supprimer la liste « ${l.name} » ? Les titres restent dans tes avis.`)) return;
+    try {
+      await api.del(`/lists/${l.id}`);
+      toast('Liste supprimée.');
+      go('#/liste/listes');
+    } catch (err) {
+      toastError(err);
+    }
+  });
 }
 
 function bars(list, label = (x) => x.label) {

@@ -5,10 +5,40 @@ import { jsonParse, pool, HttpError } from '../lib/util.js';
 import { intentSystem, intentPrompt, sanitizeIntent, heuristicIntent, intentChips } from './intent.js';
 import { gather } from './retrieve.js';
 import { preScore, fullScore, rejectReason, candidateLine, rankSystem, rankPrompt, sanitizePicks, basicPitch, basicMatch } from './rank.js';
-import { buildProfile, profileText, seenText } from './taste.js';
+import { buildProfile, profileText, seenText, suggestionFeedback } from './taste.js';
 import { getDetails } from '../tmdb/api.js';
 import { enginesFor, callChain } from '../services/engines.js';
 import { providerName } from '../llm/index.js';
+import { watchProviders, matchProvider, withVariants } from '../tmdb/providers.js';
+import { userProviders } from '../routes/auth.js';
+import { markOf } from '../services/marks.js';
+
+/**
+ * Plateformes visées par la demande, retrouvées dans la liste du pays : « sur mes plateformes » donne
+ * celles de la personne, « sur Netflix » celle-là (et ses déclinaisons avec pub). Renvoie une note si rien ne colle.
+ */
+async function resolveServices(intent, mine, list) {
+  intent.providers = [];
+  if (intent.onMyServices) {
+    if (!mine.length) {
+      intent.onMyServices = false;
+      return 'no_services';
+    }
+    intent.providers = mine.map((id) => ({ id, name: list.find((p) => p.id === id)?.name || `#${id}` }));
+    return null;
+  }
+  if (!intent.platforms.length) return null;
+  const found = new Map();
+  for (const name of intent.platforms) {
+    const p = matchProvider(name, list);
+    if (p) for (const v of withVariants(p, list)) found.set(v.id, { id: v.id, name: v.id === p.id ? p.name : v.name });
+  }
+  if (!found.size) return 'unknown_platform';
+  // L'étiquette ne nomme que les plateformes demandées, pas leurs déclinaisons.
+  const named = intent.platforms.map((n) => matchProvider(n, list)).filter(Boolean);
+  intent.providers = [...named.map((p) => ({ id: p.id, name: p.name })), ...[...found.values()].filter((v) => !named.some((p) => p.id === v.id)).map((v) => ({ id: v.id, name: '' }))];
+  return null;
+}
 
 const DETAIL_BATCH = 36;
 const RANK_LIST = 30;
@@ -34,6 +64,13 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
   const language = user.language || 'fr-FR';
   const region = user.region || 'FR';
   const profile = buildProfile(user.id, user.taste_note);
+  profile.feedback = suggestionFeedback(user.id, profile);
+  const mine = userProviders(user);
+  profile.services = new Set(mine);
+  const maxAge = user.max_age ?? null;
+  // Liste des plateformes du pays : pour reconnaître « sur Netflix » et nommer celles de la personne.
+  const providerList = await watchProviders(region, language).catch(() => []);
+  const servicesText = mine.map((id) => providerList.find((p) => p.id === id)?.name).filter(Boolean).join(', ');
   const parent = parentUuid ? q.one('SELECT * FROM searches WHERE uuid = ? AND user_id = ?', String(parentUuid), user.id) : null;
   if (parentUuid && !parent) throw new HttpError(404, 'Recherche introuvable.');
   const chain = parent ? chainOf(parent.id, user.id) : [];
@@ -60,7 +97,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
       const previous = parent ? jsonParse(parent.intent, null) : null;
       const { data, engine } = await callChain(engines.chain, { userId: user.id, instance: engines.instance, kind: 'intent' }, {
         system: intentSystem(language),
-        prompt: intentPrompt({ prompt, previous, profileText: profileText(profile), seenText: seenText(profile), mediaHint: media }),
+        prompt: intentPrompt({ prompt, previous, profileText: profileText(profile), seenText: seenText(profile), mediaHint: media, servicesText, maxAge }),
         maxTokens: 2200,
         temperature: 0.4,
       });
@@ -74,15 +111,21 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
     }
   }
   if (!intent) {
-    intent = heuristicIntent(parent && mode === 'refine' ? `${history.join(' ')} ${prompt}` : prompt, media);
+    intent = heuristicIntent(parent && mode === 'refine' ? `${history.join(' ')} ${prompt}` : prompt, media, providerList);
   }
   if (media === 'movie' || media === 'tv') intent.media = media;
+  if (mode !== 'more') {
+    const issue = await resolveServices(intent, mine, providerList);
+    if (issue === 'no_services') onEvent({ type: 'warning', message: "Tu n'as pas encore choisi tes plateformes : je cherche partout. Indique-les dans Réglages, Mes plateformes." });
+    if (issue === 'unknown_platform') onEvent({ type: 'warning', message: `Je ne connais pas la plateforme « ${intent.platforms.join(', ')} » dans ton pays : je cherche partout.` });
+    if (issue) notes.push(issue);
+  }
   onEvent({ type: 'intent', intent: publicIntent(intent), chips: intentChips(intent) });
 
   // 2. Rassembler
   onEvent({ type: 'step', step: 'gather' });
   let pings = 0;
-  const { reserve, ai, anchors } = await gather(intent, { language, onProgress: () => onEvent({ type: 'progress', step: 'gather', done: ++pings }) });
+  const { reserve, ai, anchors } = await gather(intent, { language, region, maxAge, onProgress: () => onEvent({ type: 'progress', step: 'gather', done: ++pings }) });
   for (const a of anchors) exclude.add(`${a.media === 'tv' ? 't' : 'm'}${a.id}`);
   onEvent({ type: 'gathered', count: reserve.size, aiProposed: ai.proposed, aiVerified: ai.verified });
 
@@ -100,7 +143,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
     full.forEach((d, i) => {
       if (!d || d instanceof Error) return;
       const merged = { ...d, ref: batch[i].c.ref, sources: batch[i].c.sources };
-      const why = rejectReason(merged, intent, profile, { exclude });
+      const why = rejectReason(merged, intent, profile, { exclude, maxAge });
       if (why) rejected[why] = (rejected[why] || 0) + 1;
       else kept.push({ d: merged, s: fullScore(merged, intent, profile) });
     });
@@ -119,7 +162,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
     try {
       const { data, engine } = await callChain(engines.chain, { userId: user.id, instance: engines.instance, kind: 'rank' }, {
         system: rankSystem(language),
-        prompt: rankPrompt({ prompt: fullPrompt || prompt, intent, profileText: profileText(profile), lines: shortlist.map((x) => candidateLine(x.d)) }),
+        prompt: rankPrompt({ prompt: fullPrompt || prompt, intent, profileText: profileText(profile), lines: shortlist.map((x) => candidateLine(x.d, onMineNames(x.d, profile, providerList))), servicesText, maxAge }),
         maxTokens: 3000,
         temperature: 0.5,
       });
@@ -141,8 +184,10 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
     picks = shortlist.slice(0, 12).map((x) => ({ ref: x.d.ref, score: basicMatch(x.s, best), hook: '', pitch: basicPitch(x.d, intent, profile), d: x.d }));
     followups = defaultFollowups(intent);
   }
+  // Une idée d'affinage de plus quand la personne a des plateformes et ne les a pas demandées.
+  if (mine.length && !intent.providers.length && !followups.some((f) => /plateforme/i.test(f))) followups = ['Sur mes plateformes', ...followups].slice(0, 4);
 
-  const items = picks.map(({ d, score, hook, pitch }) => resultItem(d, { score, hook, pitch }));
+  const items = picks.map(({ d, score, hook, pitch }) => resultItem(d, { score, hook, pitch, onMine: onMineOf(d, profile) }));
   const id = uuid();
   q.run(
     'INSERT INTO searches (uuid, user_id, parent_id, prompt, intent, results, engine, instance_ai) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -195,6 +240,18 @@ function resultItem(d, extra) {
 
 const publicIntent = ({ candidates, ...rest }) => rest;
 
+/** Plateformes de la personne où le titre est inclus (nom et logo, pour la carte de résultat). */
+function onMineOf(d, profile) {
+  const out = new Map();
+  for (const p of [...(d.providers?.stream || []), ...(d.providers?.free || [])]) if (profile.services.has(p.id) && !out.has(p.id)) out.set(p.id, { id: p.id, name: p.name, logo: p.logo });
+  return [...out.values()].slice(0, 3);
+}
+
+/** Noms des plateformes de la personne où le titre est inclus. */
+function onMineNames(d, profile, list) {
+  return (d.streamIds || []).filter((x) => profile.services.has(x)).map((x) => list.find((p) => p.id === x)?.name).filter(Boolean);
+}
+
 /** Recherche enregistrée, telle que l'interface la reçoit (avec les marques de la personne sur chaque titre). */
 export function publicSearch(row, userId) {
   const results = jsonParse(row.results, {});
@@ -219,4 +276,4 @@ export function publicSearch(row, userId) {
   };
 }
 
-export const markOf = (m) => (m ? { seen: !!m.seen, rating: m.rating, watchlist: !!m.watchlist, hidden: !!m.hidden } : null);
+export { markOf };

@@ -49,17 +49,23 @@ function logoOf(images, lang) {
 function providersOf(wp, region) {
   const r = wp?.results?.[region];
   if (!r) return null;
-  const list = (arr) => (arr || []).slice(0, 8).map((p) => ({ id: p.provider_id, name: p.provider_name, logo: p.logo_path }));
-  return { link: r.link || null, stream: list(r.flatrate), free: list([...(r.free || []), ...(r.ads || [])]), rent: list(r.rent), buy: list(r.buy) };
+  const list = (arr, n = 8) => (arr || []).slice(0, n).map((p) => ({ id: p.provider_id, name: p.provider_name, logo: p.logo_path }));
+  return { link: r.link || null, stream: list(r.flatrate, 20), free: list([...(r.free || []), ...(r.ads || [])], 12), rent: list(r.rent), buy: list(r.buy) };
 }
 
+/** Classification d'âge du pays demandé, sinon celle des États-Unis, avec le pays d'où elle vient. */
 function certificationOf(d, media, region) {
-  if (media === 'movie') {
-    const rel = d.release_dates?.results?.find((r) => r.iso_3166_1 === region) || d.release_dates?.results?.find((r) => r.iso_3166_1 === 'US');
-    return rel?.release_dates?.find((x) => x.certification)?.certification || null;
-  }
-  const c = d.content_ratings?.results?.find((r) => r.iso_3166_1 === region) || d.content_ratings?.results?.find((r) => r.iso_3166_1 === 'US');
-  return c?.rating || null;
+  const pick = (list, get) => {
+    for (const country of [region, 'US']) {
+      const entry = list?.find((r) => r.iso_3166_1 === country);
+      const cert = entry && get(entry);
+      if (cert) return { cert, country };
+    }
+    return { cert: null, country: null };
+  };
+  return media === 'movie'
+    ? pick(d.release_dates?.results, (r) => r.release_dates?.find((x) => x.certification)?.certification)
+    : pick(d.content_ratings?.results, (r) => r.rating);
 }
 
 /** Fiche complète, depuis /movie/{id} ou /tv/{id} avec append_to_response. */
@@ -77,6 +83,8 @@ export function details(d, media, { region = 'FR', language = 'fr-FR' } = {}) {
   const countries = media === 'tv' ? [...new Set([...(d.origin_country || []), ...(d.production_countries || []).map((c) => c.iso_3166_1)])] : (d.production_countries || []).map((c) => c.iso_3166_1);
   const recs = [...(d.recommendations?.results || []), ...(d.similar?.results || [])];
   const seen = new Set();
+  const cert = certificationOf(d, media, region);
+  const providers = providersOf(d['watch/providers'], region);
   return {
     ...base,
     countries,
@@ -95,8 +103,12 @@ export function details(d, media, { region = 'FR', language = 'fr-FR' } = {}) {
     networks: (d.networks || []).slice(0, 3).map((n) => n.name),
     trailer: trailerOf(d.videos),
     logo: logoOf(d.images, language),
-    providers: providersOf(d['watch/providers'], region),
-    certification: certificationOf(d, media, region),
+    providers,
+    // Plateformes où le titre est inclus (abonnement, gratuit, avec pub) dans le pays de la personne.
+    streamIds: providers ? [...new Set([...providers.stream, ...providers.free].map((p) => p.id))] : [],
+    certification: cert.cert,
+    certCountry: cert.country,
+    collection: d.belongs_to_collection?.id ? { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name || '' } : null,
     imdb: d.external_ids?.imdb_id || d.imdb_id || null,
     homepage: /^https?:\/\//.test(d.homepage || '') ? d.homepage : null,
     recommendations: recs
@@ -108,6 +120,6 @@ export function details(d, media, { region = 'FR', language = 'fr-FR' } = {}) {
 
 /** Données gardées en base pour la bibliothèque et le profil de goût (sans la liste des recommandations). */
 export function stored(full) {
-  const { recommendations, providers, trailer, overview, ...rest } = full;
+  const { recommendations, providers, streamIds, trailer, overview, ...rest } = full;
   return { ...rest, overview: (overview || '').slice(0, 600), cast: (rest.cast || []).slice(0, 6) };
 }

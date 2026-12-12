@@ -112,3 +112,79 @@ test("Claude 5 : effort au plus bas, marge pour la réflexion, réponse vide exp
     globalThis.fetch = realFetch;
   }
 });
+
+const { parseCsv, readFiles, ratingFrom } = await import('../src/services/import.js');
+const { certAge, ageAllowed, certFilter } = await import('../src/tmdb/certs.js');
+const { matchProvider, providersInText, withVariants } = await import('../src/tmdb/providers.js');
+
+test('import : CSV avec guillemets, point-virgule, notes sur toutes les échelles', () => {
+  assert.deepEqual(parseCsv('﻿a,b\n"x, ""y""",2\r\n'), [['a', 'b'], ['x, "y"', '2']]);
+  assert.deepEqual(parseCsv('titre;note\nAmélie;8'), [['titre', 'note'], ['Amélie', '8']]);
+  assert.equal(ratingFrom('4.5', 5), 2);
+  assert.equal(ratingFrom('3', 5), null);
+  assert.equal(ratingFrom('2', 5), -1);
+  assert.equal(ratingFrom('7', 10), 1);
+  assert.equal(ratingFrom('0', 10), null, 'zéro = pas de note');
+  const { entries } = readFiles([
+    { name: 'watched.csv', text: 'Date,Name,Year,Letterboxd URI\n2024-01-01,Dune,2021,u\n' },
+    { name: 'likes/films.csv', text: 'Date,Name,Year,Letterboxd URI\n2024-01-01,Dune,2021,u\n' },
+  ]);
+  assert.equal(entries.length, 1, 'un même film venu de deux fichiers est fusionné');
+  assert.equal(entries[0].rating, 1, 'un « j’aime » sans note vaut « aimé »');
+  const imdb = readFiles([{ name: 'x.csv', text: 'Const,Your Rating,Title,Title Type,Year\ntt1,10,A,Movie,2000\ntt2,8,B,TV Episode,2001\n' }]);
+  assert.equal(imdb.entries.length, 1, 'les épisodes sont ignorés');
+});
+
+test('contrôle parental : classifications par pays', () => {
+  assert.equal(certAge('12', 'FR'), 12);
+  assert.equal(certAge('U', 'FR'), 0);
+  assert.equal(certAge('PG-13', 'US'), 13);
+  assert.equal(certAge('TV-MA', 'US'), 17);
+  assert.equal(certAge('FSK 16', 'DE'), 16);
+  assert.equal(certAge('', 'FR'), null);
+  assert.equal(ageAllowed({ certification: '16', certCountry: 'FR', genres: [] }, 12), false);
+  assert.equal(ageAllowed({ certification: null, genres: ['drama'] }, 12), false, 'sans classification, dans le doute, non');
+  assert.equal(ageAllowed({ certification: null, genres: ['animation'] }, 12), true);
+  assert.equal(ageAllowed({ certification: '18', genres: [] }, null), true, 'sans limite, tout passe');
+  assert.deepEqual(certFilter('FR', 12), { certification_country: 'FR', 'certification.lte': '12' });
+  assert.deepEqual(certFilter('JP', 13), { certification_country: 'US', 'certification.lte': 'PG-13' });
+});
+
+test('plateformes : noms courants et déclinaisons', () => {
+  const list = [
+    { id: 8, name: 'Netflix', priority: 1 },
+    { id: 119, name: 'Amazon Prime Video', priority: 2 },
+    { id: 381, name: 'Canal+', priority: 4 },
+    { id: 1796, name: 'Netflix Standard with Ads', priority: 9 },
+    { id: 2100, name: 'Amazon Prime Video with Ads', priority: 10 },
+  ];
+  assert.equal(matchProvider('netflix', list).id, 8);
+  assert.equal(matchProvider('Prime', list).id, 119);
+  assert.equal(matchProvider('canal plus', list).id, 381);
+  assert.equal(matchProvider('Mubi', list), null);
+  assert.deepEqual(withVariants(list[0], list).map((p) => p.id), [8, 1796]);
+  assert.deepEqual(providersInText('Un polar sur Canal+ ou sur Prime', list).map((p) => p.id).sort(), [119, 381]);
+  assert.deepEqual(providersInText('Un film primé à Cannes', list), [], '« primé » n’est pas Prime');
+  const h = heuristicIntent('Une comédie sur mes plateformes', 'any', list);
+  assert.equal(h.onMyServices, true);
+});
+
+const { checkNewPassword } = await import('../src/lib/password.js');
+const { deviceLabel } = await import('../src/lib/auth.js');
+
+test('mots de passe : longueur, mots de passe courants, adresse reprise', () => {
+  assert.throws(() => checkNewPassword('court'), /10 caractères/);
+  assert.throws(() => checkNewPassword('azertyuiop123'), /courant/);
+  assert.throws(() => checkNewPassword('abcabcabcabc'), /courant/, 'motif répété');
+  assert.throws(() => checkNewPassword('zzzzzzzzzzzz'), /courant/);
+  assert.throws(() => checkNewPassword('camille.martin!!', { email: 'camille.martin@exemple.org' }), /adresse/);
+  assert.equal(checkNewPassword('girafe velours tramway', { email: 'camille@exemple.org' }), 'girafe velours tramway');
+});
+
+test('appareils : libellé lisible du navigateur', () => {
+  assert.equal(deviceLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36'), 'Chrome · Windows');
+  assert.equal(deviceLabel('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/140.0 Safari/537.36 Edg/140.0'), 'Edge · Windows');
+  assert.equal(deviceLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:132.0) Gecko/20100101 Firefox/132.0'), 'Firefox · macOS');
+  assert.equal(deviceLabel('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36'), 'Chrome · Android');
+  assert.equal(deviceLabel(''), 'Navigateur');
+});

@@ -5,3 +5,4 @@ data-mock/
 .secret
 *.log
 .DS_Store
+.auto-improve/

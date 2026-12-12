@@ -15,8 +15,18 @@ Application web auto-hébergeable, multi-utilisateurs, avec ta propre clé d'IA 
 - **Affiner en conversation** : « plus léger », « seulement des films », ou retirer un critère d'un clic. Les titres déjà montrés ne reviennent pas.
 - **Tes goûts comptent** : marque ce que tu as vu, adoré, aimé ou pas aimé ; ajoute tes goûts en quelques mots. Un calibrage par glissement d'affiches permet de démarrer en une minute.
 - **Fiches complètes** : affiche, logo, bande-annonce (YouTube sans cookies, chargée au clic), distribution, thèmes, et où regarder le titre dans ton pays (données JustWatch via TMDB).
-- **Accueil personnel sans coût d'IA** : « Pour toi », « Parce que tu as aimé… », pépites méconnues, tendances.
-- **Administration** : clé TMDB, moteurs IA de l'instance (avec relais en cas de panne), quota quotidien par personne, budget mensuel, inscriptions ouvertes ou fermées, gestion des comptes.
+- **Mes plateformes** : coche tes abonnements ; « sur mes plateformes » ou « sur Canal+ » dans une demande devient une contrainte, les titres inclus passent devant, et l'accueil propose une sélection de ce que tu peux voir sans rien payer de plus.
+- **Accueil personnel sans coût d'IA** : « Pour toi », « Parce que tu as aimé… », « Sur tes plateformes », sorties à venir, pépites méconnues, tendances.
+- **Import de l'historique** : export Letterboxd (le ZIP tel quel), IMDb, CSV libre, ou export MovieFinder. Les avis déjà donnés ne sont jamais écrasés.
+- **Listes** : la liste « à voir » se trie et se filtre (films ou séries, sur mes plateformes) ; des listes personnelles en plus (« Pour Noël », « Avec les enfants »).
+- **Partage en lecture seule** : un lien public, révocable, pour une recherche, une liste ou une fiche, sans compte à créer pour le lire.
+- **Dans Stremio** : MovieFinder s'installe comme addon Stremio. « Pour toi », « À voir », « Sur tes plateformes », tes listes et ta dernière recherche y deviennent des rangées ; une envie tapée dans la recherche de Stremio est confiée à l'IA (un simple titre ne lui coûte rien) ; sur chaque fiche Stremio, deux liens ajoutent le titre à « à voir » ou le notent comme vu, avec ton avis. Les titres sont désignés par leur identifiant IMDb : Stremio affiche la fiche et tes addons habituels trouvent de quoi les lire.
+- **Sagas** : une fiche montre les autres volets de sa saga, dans l'ordre.
+- **Bilan des recherches** : « Mes recherches » indique combien de suggestions ont été vues et aimées, et ce retour nourrit les recherches suivantes.
+- **Contrôle parental** : un compte peut être limité à un âge (classifications du pays du compte), partout dans l'application.
+- **Portail YunoHost** : connexion sans mot de passe pour les personnes du portail, à côté des comptes classiques.
+- **Mon compte** : prénom, adresse e-mail, mot de passe, pays, langue, plateformes, appareils connectés ; export de toutes ses données et suppression du compte.
+- **Administration** : clé TMDB, moteurs IA de l'instance (avec relais en cas de panne), quota quotidien par personne, budget mensuel, consommation par mois et par personne, inscriptions ouvertes ou fermées, gestion des comptes, liens de mot de passe oublié, sauvegarde et restauration de la base.
 
 ## Comment la recherche fonctionne
 
@@ -77,15 +87,27 @@ Un faux TMDB avec une vingtaine de titres d'exemple et des affiches générées.
 | `SECURE_COOKIES` | `true` en HTTPS. |
 | `ALLOW_REGISTRATION` | Valeur de départ des inscriptions (modifiable ensuite dans l'administration). |
 | `ALLOW_PRIVATE_URLS` | `true` pour autoriser un moteur IA sur le réseau local (Ollama). |
+| `SSO_HEADER` | En-tête qui porte l'identifiant de la personne connectée au portail (YunoHost : `ynh_user`). Vide : pas de connexion par portail. |
+| `SSO_EMAIL_HEADER`, `SSO_NAME_HEADER` | En-têtes de l'adresse et du nom (YunoHost : `ynh_user_email`, `ynh_user_fullname`). |
+| `SSO_ADMINS` | Identifiants du portail qui deviennent administrateurs à leur première visite (séparés par des virgules). |
+| `SSO_PORTAL_URL` | Adresse du portail, montrée à la place de « Se déconnecter ». |
+
+Les en-têtes du portail ne sont lus que sur les requêtes venues de la machine elle-même (le proxy) : l'application doit écouter sur `127.0.0.1` derrière un proxy qui efface ces en-têtes quand ils viennent du navigateur, ce que fait SSOwat.
 
 ```bash
 npm run make-admin -- personne@exemple.org   # nommer un administrateur depuis le serveur
+npm run reset-link -- personne@exemple.org   # lien de mot de passe oublié (48 h), sans e-mail
 ```
+
+La sauvegarde et la restauration de la base se font aussi depuis l'administration. Une restauration remplace la base au redémarrage (l'ancienne est gardée dans `moviefinder.before-restore.db`) : l'application doit tourner sous un superviseur qui la relance (systemd, `Restart=on-failure`).
 
 ## Sécurité
 
 - Clés API (IA et TMDB) chiffrées en AES-256-GCM, liées à leur ligne en base ; jamais renvoyées au navigateur. Le secret vit hors de la base.
-- Mots de passe hachés avec scrypt, sessions aléatoires stockées hachées, cookies `HttpOnly` et `SameSite`.
+- Mots de passe hachés avec scrypt (10 caractères au moins, les plus courants refusés), sessions aléatoires stockées hachées, cookies `HttpOnly` et `SameSite=Strict`.
+- Chacun voit ses appareils connectés et peut les déconnecter ; changer d'adresse ou de mot de passe déconnecte les autres appareils. Changer d'adresse, supprimer son compte, télécharger ou restaurer une sauvegarde redemandent le mot de passe.
+- Addon Stremio : adresse propre à chaque compte, portant un jeton aléatoire (gardé haché pour la vérification, chiffré pour le réaffichage), désactivable et renouvelable ; il ne sert que des catalogues.
+- Portail : identité lue seulement depuis le proxy local, jamais de rattachement d'office par adresse e-mail, session fermée avec celle du portail.
 - En-tête obligatoire sur toute requête qui modifie (anti-CSRF), limitation de débit sur la connexion, l'inscription et les recherches.
 - Politique de sécurité du contenu stricte (aucun script tiers, polices auto-hébergées, YouTube sans cookies seulement).
 - Adresse d'un serveur IA personnalisé vérifiée contre le réseau interne, y compris à la connexion (rebinding DNS), sans suivi de redirection.

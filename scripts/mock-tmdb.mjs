@@ -30,7 +30,22 @@ const RAW = [
   ['tv', 100088, 'The Last of Us', 'The Last of Us', 2023, [18, 10765], 'US', 'en', 8.6, 5000, ['post-apocalyptic', 'based on video game'], "Vingt ans après l'effondrement, Joel doit faire traverser les États-Unis à Ellie, peut-être l'espoir de l'humanité."],
   ['tv', 87108, 'Chernobyl', 'Chernobyl', 2019, [18], 'GB', 'en', 8.7, 6000, ['nuclear disaster', 'history'], "La catastrophe nucléaire d'avril 1986 et les sacrifices de ceux qui ont sauvé l'Europe."],
   ['tv', 46648, 'True Detective', 'True Detective', 2014, [18, 80, 9648], 'US', 'en', 8.3, 3500, ['detective', 'serial killer', 'louisiana'], 'Deux inspecteurs de Louisiane traquent un tueur pendant dix-sept ans.'],
+  ['movie', 693134, 'Dune : Deuxième partie', 'Dune: Part Two', 2024, [878, 12], 'US', 'en', 8.2, 6000, ['desert', 'messiah', 'based on novel'], "Paul Atréides s'unit aux Fremen pour venger sa famille."],
 ];
+
+// Plateformes (identifiants TMDB réels) et classifications françaises d'une partie des titres.
+const PROVIDERS = [
+  { provider_id: 8, provider_name: 'Netflix', logo_path: '/mock/logo-netflix.svg', display_priorities: { FR: 1 } },
+  { provider_id: 119, provider_name: 'Amazon Prime Video', logo_path: '/mock/logo-prime.svg', display_priorities: { FR: 2 } },
+  { provider_id: 337, provider_name: 'Disney Plus', logo_path: '/mock/logo-disney.svg', display_priorities: { FR: 3 } },
+  { provider_id: 381, provider_name: 'Canal+', logo_path: '/mock/logo-canal.svg', display_priorities: { FR: 4 } },
+  { provider_id: 1796, provider_name: 'Netflix Standard with Ads', logo_path: '/mock/logo-netflix.svg', display_priorities: { FR: 9 } },
+];
+const providersOf = (t, i) => (i % 2 === 0 ? [8] : [381]).concat(i % 3 === 0 ? [337] : []);
+const CERTS = { 670: '16', 491584: '12', 496243: '12', 396535: '12', 680: '16', 290098: '16', 129: 'U', 372058: 'U', 194: 'U', 93405: '16', 1396: '16', 66732: '12' };
+const FR_ORDER = ['U', '10', '12', '16', '18'];
+// Sorties à venir (dates mobiles) pour la rangée « Bientôt ».
+const SOON = [1, 2, 3, 4].map((n) => ({ id: 990000 + n, title: `Film à venir n° ${n} (exemple)`, date: new Date(Date.now() + n * 9 * 86_400_000).toISOString().slice(0, 10) }));
 
 const COLORS = ['#7a2e3b', '#2e4f7a', '#2e7a5c', '#6b4f8f', '#8f6b2e', '#2e6f7a', '#7a4a2e', '#4f2e7a'];
 
@@ -48,6 +63,8 @@ const titles = RAW.map(([media, id, title, original, year, genre_ids, country, l
   keywords,
   overview,
   color: COLORS[i % COLORS.length],
+  providers: providersOf(null, i),
+  cert: CERTS[id] || null,
 }));
 const byKey = new Map(titles.map((t) => [`${t.media}:${t.id}`, t]));
 const KEYWORDS = [...new Set(titles.flatMap((t) => t.keywords))].map((name, i) => ({ id: 9000 + i, name }));
@@ -94,20 +111,21 @@ function detail(t) {
     images: { logos: [] },
     recommendations: { results: recs },
     similar: { results: [] },
-    'watch/providers': { results: { FR: { link: 'https://www.themoviedb.org', flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/mock/logo-netflix.svg' }] } } },
-    external_ids: {},
+    'watch/providers': { results: { FR: { link: 'https://www.themoviedb.org', flatrate: t.providers.map((id) => PROVIDERS.find((p) => p.provider_id === id)) } } },
+    external_ids: { imdb_id: `tt${String(t.id).padStart(7, '0')}` },
   };
+  if (t.id === 438631 || t.id === 693134) d.belongs_to_collection = { id: 726871, name: 'Dune - Saga' };
   if (t.media === 'tv') {
     d.number_of_seasons = 2;
     d.number_of_episodes = 16;
     d.episode_run_time = [60];
     d.created_by = people.filter((p) => p.dept === 'Directing').map((p) => ({ id: p.id, name: p.name }));
     d.aggregate_credits = { cast: cast.map((c) => ({ ...c, roles: [{ character: c.character }] })) };
-    d.content_ratings = { results: [] };
+    d.content_ratings = { results: t.cert ? [{ iso_3166_1: 'FR', rating: t.cert }] : [] };
   } else {
     d.runtime = 118;
     d.credits = { cast, crew: people.filter((p) => p.dept === 'Directing').map((p) => ({ id: p.id, name: p.name, job: 'Director' })) };
-    d.release_dates = { results: [] };
+    d.release_dates = { results: t.cert ? [{ iso_3166_1: 'FR', release_dates: [{ certification: t.cert, type: 3 }] }] : [] };
   }
   return d;
 }
@@ -132,6 +150,17 @@ function discover(media, p) {
   if (p.get(`${yearKey}.gte`)) list = list.filter((t) => t.year >= Number(p.get(`${yearKey}.gte`).slice(0, 4)));
   if (p.get(`${yearKey}.lte`)) list = list.filter((t) => t.year <= Number(p.get(`${yearKey}.lte`).slice(0, 4)));
   if (p.get('vote_count.lte')) list = list.filter((t) => t.votes <= Number(p.get('vote_count.lte')));
+  if (p.get('with_watch_providers')) {
+    const ids = p.get('with_watch_providers').split('|').map(Number);
+    list = list.filter((t) => t.providers.some((x) => ids.includes(x)));
+  }
+  if (p.get('certification.lte')) {
+    const max = FR_ORDER.indexOf(p.get('certification.lte'));
+    list = list.filter((t) => t.cert && FR_ORDER.indexOf(t.cert) <= max);
+  }
+  if (p.get(`${yearKey}.gte`) && p.get(`${yearKey}.gte`) > new Date().toISOString().slice(0, 10)) {
+    return media === 'movie' ? SOON.map((x) => ({ id: x.id, title: x.title, original_title: x.title, release_date: x.date, poster_path: '/mock/poster-soon.svg', backdrop_path: null, genre_ids: [878], original_language: 'en', vote_average: 0, vote_count: 0, popularity: 90, overview: 'Sortie prochaine.' })) : [];
+  }
   if (p.get('without_genres')) {
     const ids = p.get('without_genres').split(',').map(Number);
     list = list.filter((t) => !t.genre_ids.some((g) => ids.includes(g)));
@@ -180,6 +209,15 @@ export function startMockTmdb(port = 0) {
     if (path.startsWith('/trending/')) return paged([...titles].sort((a, b) => b.year - a.year).map(result));
     if ((m = /^\/(movie|tv)\/(popular|top_rated)$/.exec(path))) return paged(titles.filter((t) => t.media === m[1]).sort((a, b) => (m[2] === 'popular' ? b.votes - a.votes : b.vote - a.vote)).map(result));
     if ((m = /^\/discover\/(movie|tv)$/.exec(path))) return paged(discover(m[1], p));
+    if ((m = /^\/watch\/providers\/(movie|tv)$/.exec(path))) return json({ results: PROVIDERS });
+    if ((m = /^\/collection\/(\d+)$/.exec(path))) {
+      if (m[1] !== '726871') return json({}, 404);
+      return json({ id: 726871, name: 'Dune - Saga', parts: [byKey.get('movie:693134'), byKey.get('movie:438631')].map(result) });
+    }
+    if ((m = /^\/find\/(tt\d+)$/.exec(path))) {
+      const t = titles.find((x) => `tt${String(x.id).padStart(7, '0')}` === m[1]);
+      return json({ movie_results: t?.media === 'movie' ? [result(t)] : [], tv_results: t?.media === 'tv' ? [result(t)] : [] });
+    }
     if (path === '/search/keyword') return json({ results: KEYWORDS.filter((k) => norm(k.name).includes(norm(p.get('query')))) });
     if (path === '/search/person') return json({ results: PEOPLE.filter((x) => norm(x.name).includes(norm(p.get('query')))).map((x) => ({ id: x.id, name: x.name, known_for_department: x.dept })) });
     if ((m = /^\/search\/(movie|tv|multi)$/.exec(path))) {

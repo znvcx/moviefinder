@@ -161,3 +161,32 @@ export async function quickSearch(query, language = 'fr-FR') {
     .map((r) => (r.media_type === 'person' ? { media: 'person', id: r.id, title: r.name, poster: r.profile_path, dept: r.known_for_department } : card(r)))
     .filter((r) => r.media === 'person' || r.media === 'movie' || r.media === 'tv');
 }
+
+/** Saga d'un film : tous ses volets, dans l'ordre de sortie. */
+export async function collection(id, language = 'fr-FR') {
+  const d = await tmdb(`/collection/${id}`, { language }, 7 * DAY);
+  const parts = (d.parts || [])
+    .map((r) => card(r, 'movie'))
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+  return { id: d.id, name: d.name || '', parts };
+}
+
+/** Titre retrouvé par son identifiant IMDb (tt1234567). */
+export async function findByImdb(imdbId, language = 'fr-FR') {
+  if (!/^tt\d{5,10}$/.test(imdbId)) return null;
+  const d = await tmdb(`/find/${imdbId}`, { external_source: 'imdb_id', language }, 30 * DAY);
+  const movie = (d.movie_results || [])[0];
+  if (movie) return card(movie, 'movie');
+  const tv = (d.tv_results || [])[0];
+  return tv ? card(tv, 'tv') : null;
+}
+
+/** Sorties à venir dans le pays : films (salles et plateformes) et nouvelles séries des prochaines semaines. */
+export async function upcoming(region = 'FR', language = 'fr-FR') {
+  const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const [movies, shows] = await Promise.allSettled([
+    discover('movie', { region, 'primary_release_date.gte': day(1), 'primary_release_date.lte': day(75), with_release_type: '2|3|4', sort_by: 'popularity.desc' }, language, 2),
+    discover('tv', { 'first_air_date.gte': day(1), 'first_air_date.lte': day(60), sort_by: 'popularity.desc', without_genres: '10767,10763,10766,10764' }, language),
+  ]);
+  return [...(movies.status === 'fulfilled' ? movies.value : []), ...(shows.status === 'fulfilled' ? shows.value : [])];
+}

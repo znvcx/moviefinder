@@ -1,6 +1,6 @@
 {
   "name": "moviefinder",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "private": true,
   "description": "Dis ce que tu as envie de voir : une IA (ta clé, ton moteur) te trouve les films et séries qui y correspondent vraiment, d'après les données de TMDB et tes goûts.",
   "type": "module",
@@ -13,6 +13,7 @@
     "dev": "node --watch --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server.js",
     "mock": "node --disable-warning=ExperimentalWarning scripts/mock.mjs",
     "make-admin": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/make-admin.mjs",
+    "reset-link": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/reset-link.mjs",
     "test": "node --test --disable-warning=ExperimentalWarning \"test/**/*.test.js\""
   },
   "dependencies": {

@@ -48,6 +48,17 @@ export const config = {
   // Adresses de TMDB : modifiables pour les tests et le serveur de démonstration (npm run mock).
   tmdbBase: (process.env.TMDB_BASE_URL || 'https://api.themoviedb.org/3').replace(/\/+$/, ''),
   tmdbImages: (process.env.TMDB_IMAGE_BASE || 'https://image.tmdb.org/t/p').replace(/\/+$/, ''),
+  // Connexion par le portail (SSO) : en-tête posé par le proxy d'authentification (YunoHost : ynh_user).
+  // Lu seulement sur les requêtes venues de la machine elle-même (le proxy local). Vide = désactivé.
+  sso: {
+    header: (process.env.SSO_HEADER || '').toLowerCase(),
+    emailHeader: (process.env.SSO_EMAIL_HEADER || '').toLowerCase(),
+    nameHeader: (process.env.SSO_NAME_HEADER || '').toLowerCase(),
+    // Identifiants du portail qui deviennent administrateurs de MovieFinder à leur première visite.
+    admins: (process.env.SSO_ADMINS || '').split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean),
+    // Adresse du portail, proposée à la place de « Se déconnecter » aux comptes venus du portail.
+    portal: /^https?:\/\//.test(process.env.SSO_PORTAL_URL || '') ? process.env.SSO_PORTAL_URL : '',
+  },
 };
 
 /** Origine des images (pour la politique de sécurité du contenu). */

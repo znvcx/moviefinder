@@ -1,7 +1,7 @@
 import { api } from '../api.js';
-import { state, go, replaceHash } from '../state.js';
+import { state, go, replaceHash, markFor } from '../state.js';
 import { esc, img, icon, $, $$, genre, country, runtime, nf, toastError } from '../ui.js';
-import { marks, meter, openTrailer, ambient, titleHref } from '../components.js';
+import { marks, meter, openTrailer, ambient, titleHref, openShare } from '../components.js';
 import { startSearch } from './home.js';
 
 const STEPS = [
@@ -10,6 +10,8 @@ const STEPS = [
   ['verify', 'Je vérifie chaque fiche'],
   ['curate', "Je choisis et j'explique"],
 ];
+
+let offMark = null;
 
 export async function render(el, id) {
   let alive = true;
@@ -22,7 +24,10 @@ export async function render(el, id) {
     } catch (err) {
       el.innerHTML = `<div class="empty"><h1>Recherche introuvable</h1><p>${esc(err.message)}</p><a class="btn" href="#/">Faire une nouvelle recherche</a></div>`;
     }
-    return () => (alive = false);
+    return () => {
+      alive = false;
+      offMark?.();
+    };
   }
 
   const req = state.pending;
@@ -96,6 +101,7 @@ export async function render(el, id) {
   return () => {
     alive = false;
     controller?.abort();
+    offMark?.();
   };
 }
 
@@ -134,6 +140,7 @@ function pick(it, i) {
       </div>
       ${it.pitch ? `<p class="pick-pitch">${esc(it.pitch)}</p>` : ''}
       ${credits ? `<p class="pick-credits">${esc(credits)}</p>` : ''}
+      ${it.onMine?.length ? `<p class="pick-mine">${it.onMine.map((p) => `<span class="pick-prov">${p.logo ? `<img src="${img(p.logo, 'w92')}" alt="">` : ''}${esc(p.name)}</span>`).join('')}<small>dans ton abonnement</small></p>` : ''}
       <div class="pick-foot">
         ${meter(it.score, 'Correspondance avec ta demande')}
         ${it.trailer ? `<button type="button" class="btn btn-ghost btn-sm" data-trailer="${esc(it.trailer)}" data-name="${esc(it.title)}">${icon('play')}<span>Bande-annonce</span></button>` : ''}
@@ -146,7 +153,18 @@ function pick(it, i) {
 const NOTES = {
   quota: "Tu as utilisé tes recherches IA du jour : celle-ci a été faite en mode simple, sans IA.",
   budget: "Le budget IA de l'instance est atteint pour ce mois : recherche faite en mode simple.",
+  no_services: 'Tu n’as pas encore choisi tes plateformes : la recherche a porté sur tout le catalogue. <a href="#/reglages">Choisir mes plateformes</a>',
+  unknown_platform: 'Plateforme inconnue dans ton pays : la recherche a porté sur tout le catalogue.',
 };
+
+/** Bilan, une fois les titres vus : la recherche avait-elle vu juste ? */
+function verdict(items) {
+  const rated = items.map((i) => markFor(i)).filter((m) => m && (m.seen || m.rating !== null));
+  if (!rated.length) return '';
+  const n = (r) => rated.filter((m) => m.rating === r).length;
+  const parts = [n(2) && `${n(2)} adoré${n(2) > 1 ? 's' : ''}`, n(1) && `${n(1)} aimé${n(1) > 1 ? 's' : ''}`, n(-1) && `${n(-1)} pas aimé${n(-1) > 1 ? 's' : ''}`].filter(Boolean);
+  return `Tu as vu ${rated.length} de ces titres${parts.length ? ` : ${parts.join(', ')}` : ''}.`;
+}
 
 function paint(el, s, { fresh = false } = {}) {
   for (const it of s.items) state.pitches.set(it.ref, { pitch: it.pitch, hook: it.hook, score: it.score });
@@ -158,6 +176,7 @@ function paint(el, s, { fresh = false } = {}) {
       ${s.intent.summary ? `<p class="res-summary">${esc(s.intent.summary)}</p>` : ''}
       ${s.chips.length ? `<ul class="chips" aria-label="Critères compris">${s.chips.map((c) => `<li class="chip chip-static chip-${c.kind}">${esc(c.label)}${canEditChips ? `<button type="button" class="chip-x" data-drop="${esc(c.label)}" aria-label="Retirer le critère ${esc(c.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul>` : ''}
     </header>
+    <div class="res-tools"><p class="res-verdict" data-verdict>${esc(verdict(s.items))}</p><button type="button" class="btn btn-ghost btn-sm" data-share>${icon('share')}<span>Partager</span></button></div>
     ${s.notes.filter((n) => NOTES[n]).map((n) => `<p class="res-warn">${NOTES[n]}</p>`).join('')}
     ${s.intro ? `<p class="res-intro">${esc(s.intro)}</p>` : ''}
     ${
@@ -194,8 +213,17 @@ function paint(el, s, { fresh = false } = {}) {
     if (f) refine(s, f.dataset.follow);
     const d = e.target.closest('[data-drop]');
     if (d) refine(s, `Retire ce critère : ${d.dataset.drop}`);
+    if (e.target.closest('[data-share]')) openShare('search', s.id);
     if (e.target.closest('[data-more]')) startSearch({ mode: 'more', parent: s.id, prompt: '', thread: s.thread.map((t) => t.prompt) });
   });
+  // Le bilan suit les avis donnés depuis cette page.
+  const onMark = () => {
+    const v = $('[data-verdict]', el);
+    if (v) v.textContent = verdict(s.items);
+  };
+  offMark?.();
+  window.addEventListener('mf:mark', onMark);
+  offMark = () => window.removeEventListener('mf:mark', onMark);
   $('.refine', el).addEventListener('submit', (e) => {
     e.preventDefault();
     const v = e.target.refine.value.trim();

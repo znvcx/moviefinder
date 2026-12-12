@@ -4,9 +4,52 @@ import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.js';
 
+/**
+ * Restauration demandée depuis l'administration : la base téléversée attend dans restore-pending.db.
+ * Elle remplace la base au démarrage, avant toute ouverture ; l'ancienne est gardée à côté.
+ */
+function applyPendingRestore() {
+  const pending = path.join(config.dataDir, 'restore-pending.db');
+  if (!fs.existsSync(pending)) return;
+  if (fs.existsSync(config.dbPath)) {
+    // Le journal WAL peut contenir des écritures pas encore reportées : on les reporte avant de mettre la base de côté.
+    const old = new DatabaseSync(config.dbPath);
+    old.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    old.close();
+    fs.renameSync(config.dbPath, path.join(config.dataDir, 'moviefinder.before-restore.db'));
+  }
+  for (const ext of ['-wal', '-shm']) fs.rmSync(config.dbPath + ext, { force: true });
+  fs.renameSync(pending, config.dbPath);
+  console.log("[base] Sauvegarde restaurée. L'ancienne base est gardée dans moviefinder.before-restore.db.");
+}
+applyPendingRestore();
+
 export const db = new DatabaseSync(config.dbPath);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+// trusted_schema = OFF : une base restaurée ne peut pas faire exécuter de fonctions par ses vues ou déclencheurs.
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON;');
 db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));
+
+// Colonnes ajoutées après la première version : ajoutées à une base existante si elles manquent.
+function addColumn(table, column, definition) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+// Plateformes de la personne (identifiants TMDB des fournisseurs, en JSON).
+addColumn('users', 'providers', "TEXT NOT NULL DEFAULT '[]'");
+// Contrôle parental : âge maximal des titres proposés (NULL = aucun filtre). Réglé par un administrateur.
+addColumn('users', 'max_age', 'INTEGER');
+// Identifiant du compte sur le portail (SSO YunoHost ou autre proxy d'authentification).
+addColumn('users', 'sso_user', 'TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_sso ON users (sso_user) WHERE sso_user IS NOT NULL');
+// Addon Stremio : empreinte du jeton secret de l'adresse d'installation, et le jeton chiffré (pour le réafficher).
+addColumn('users', 'stremio_token', 'TEXT');
+addColumn('users', 'stremio_token_enc', 'TEXT');
+// Dernière visite de Stremio (à 5 minutes près), affichée dans les réglages.
+addColumn('users', 'stremio_used_at', 'TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_stremio ON users (stremio_token) WHERE stremio_token IS NOT NULL');
+// Sessions : appareil (navigateur et système), dernière activité, et origine (« sso » : ouverte par le portail).
+addColumn('sessions', 'device', "TEXT NOT NULL DEFAULT ''");
+addColumn('sessions', 'last_used_at', 'TEXT');
+addColumn('sessions', 'via', "TEXT NOT NULL DEFAULT 'password'");
 
 const cache = new Map();
 function stmt(sql) {

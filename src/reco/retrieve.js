@@ -4,6 +4,7 @@ import { GENRES, GENRE_KEYWORD } from '../tmdb/genres.js';
 import { ref } from '../tmdb/normalize.js';
 import { findTitle, discover, keywordId, findPerson, person, recommendationsOf } from '../tmdb/api.js';
 import { pool } from '../lib/util.js';
+import { certFilter } from '../tmdb/certs.js';
 
 // Genres de séries hors sujet dans une recommandation (talk-shows, journaux, feuilletons, téléréalité).
 const TV_NOISE = [10767, 10763, 10766, 10764];
@@ -24,8 +25,12 @@ function mediasOf(intent) {
   return intent.media === 'any' ? ['movie', 'tv'] : [intent.media];
 }
 
-async function discoverParams(intent, media, language) {
+async function discoverParams(intent, media, language, { region = 'FR', maxAge = null } = {}) {
   const p = {};
+  // Plateformes demandées : seulement ce qui y est inclus (abonnement, gratuit ou avec pub) dans le pays.
+  if (intent.providers?.length) Object.assign(p, { with_watch_providers: intent.providers.map((x) => x.id).join('|'), watch_region: region, with_watch_monetization_types: 'flatrate|free|ads' });
+  // Contrôle parental : TMDB sait filtrer les films par classification ; les séries sont vérifiées fiche par fiche.
+  if (media === 'movie') Object.assign(p, certFilter(region, maxAge));
   const ids = [];
   const kwGenres = [];
   for (const g of intent.genres) {
@@ -50,13 +55,13 @@ async function discoverParams(intent, media, language) {
 }
 
 /** Requêtes de découverte : par genres, par thèmes, triées par popularité et par note. */
-async function discoverAll(intent, language, reserve, onProgress) {
+async function discoverAll(intent, language, reserve, onProgress, opts) {
   const themeIds = (await pool(intent.keywords.slice(0, 5), 4, (k) => keywordId(k))).filter((x) => Number.isInteger(x));
   const tasks = [];
   // Petit réservoir de films avec peu de votes : leurs notes sont trop instables pour servir.
   const minVotes = intent.popularity === 'hidden' ? 25 : intent.countries.length || intent.languages.length ? 20 : 80;
   for (const media of mediasOf(intent)) {
-    const { base, genreIds, genreKeywordIds } = await discoverParams(intent, media, language);
+    const { base, genreIds, genreKeywordIds } = await discoverParams(intent, media, language, opts);
     // Deux genres : les deux exigés ; davantage : l'un ou l'autre (sinon presque plus rien ne passe).
     const genreFilter = genreIds.length ? { with_genres: genreIds.join(genreIds.length > 2 ? '|' : ',') } : {};
     const kwFilter = genreKeywordIds.length ? { with_keywords: genreKeywordIds.join('|') } : {};
@@ -115,11 +120,11 @@ async function peopleAll(intent, language, reserve) {
 }
 
 /** Réserve de candidats (Map ref → carte avec sources). Les erreurs d'un chemin n'arrêtent pas les autres. */
-export async function gather(intent, { language, onProgress } = {}) {
+export async function gather(intent, { language, region = 'FR', maxAge = null, onProgress } = {}) {
   const reserve = new Map();
   const results = await Promise.allSettled([
     verifyCandidates(intent, language, reserve),
-    discoverAll(intent, language, reserve, onProgress),
+    discoverAll(intent, language, reserve, onProgress, { region, maxAge }),
     similarAll(intent, language, reserve),
     peopleAll(intent, language, reserve),
   ]);

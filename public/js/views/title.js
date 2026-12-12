@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { state, go } from '../state.js';
 import { esc, img, icon, $, genre, country, runtime, vote, nf, years } from '../ui.js';
-import { marks, row, bindRows, openTrailer, ambient } from '../components.js';
+import { marks, row, bindRows, openTrailer, ambient, poster, openShare, openListPicker } from '../components.js';
 import { startSearch } from './home.js';
 
 let current = null;
@@ -108,6 +108,7 @@ function paint(sheet, d) {
   ].filter(Boolean);
   const directors = d.directors.map((p) => `<a href="#/p/${p.id}">${esc(p.name)}</a>`).join(', ');
   const prov = d.providers;
+  const mine = new Set(state.me?.user.providers || []);
   const provGroups = prov
     ? [
         ['Abonnement', prov.stream],
@@ -133,6 +134,8 @@ function paint(sheet, d) {
           <div class="hero-actions">
             ${d.trailer ? `<button type="button" class="btn btn-lamp" data-trailer>${icon('play')}<span>Bande-annonce</span></button>` : ''}
             ${marks(d, { set: ['watchlist', 'seen'], variant: 'full' })}
+            <button type="button" class="mark" data-lists aria-haspopup="dialog">${icon('listadd')}<span>Listes${d.lists.some((l) => l.has) ? ` <small>(${d.lists.filter((l) => l.has).length})</small>` : ''}</span></button>
+            <button type="button" class="mark" data-share aria-haspopup="dialog">${icon('share')}<span>Partager</span></button>
           </div>
           <div class="hero-rate">
             <span class="hero-rate-label">Ton avis</span>
@@ -167,7 +170,8 @@ function paint(sheet, d) {
           <h2 class="h-small">Où le regarder ${state.me?.user.region ? `<small>(${esc(country(state.me.user.region))})</small>` : ''}</h2>
           ${
             provGroups.length
-              ? provGroups.map(([label, l]) => `<div class="prov"><span>${label}</span><ul>${l.map((p) => `<li title="${esc(p.name)}">${p.logo ? `<img src="${img(p.logo, 'w92')}" alt="${esc(p.name)}" loading="lazy">` : esc(p.name)}</li>`).join('')}</ul></div>`).join('') +
+              ? (d.onMine?.length ? `<p class="prov-mine">${icon('check')} Inclus dans ${d.onMine.length > 1 ? 'tes abonnements' : 'ton abonnement'}</p>` : '') +
+                provGroups.map(([label, l]) => `<div class="prov"><span>${label}</span><ul>${l.map((p) => `<li title="${esc(p.name)}${mine.has(p.id) ? ' (ton abonnement)' : ''}" class="${mine.has(p.id) ? 'mine' : ''}">${p.logo ? `<img src="${img(p.logo, 'w92')}" alt="${esc(p.name)}" loading="lazy">` : esc(p.name)}</li>`).join('')}</ul></div>`).join('') +
                 (prov.link ? `<p class="small muted">Données JustWatch, via TMDB. <a href="${esc(prov.link)}" target="_blank" rel="noopener noreferrer">Toutes les offres ${icon('external')}</a></p>` : '')
               : '<p class="small muted">Aucune offre connue dans ton pays pour le moment.</p>'
           }
@@ -187,6 +191,7 @@ function paint(sheet, d) {
             .join('')}</ul></section>`
         : ''
     }
+    ${saga(d)}
     ${row({ id: 'recs', title: 'Dans la même veine', items: d.recommendations })}
     <div class="sheet-cta">
       <button type="button" class="btn btn-ghost" data-like-this>${icon('search')}<span>Trouver des titres comme celui-ci</span></button>
@@ -198,8 +203,26 @@ function paint(sheet, d) {
     if (e.target.closest('[data-trailer]')) openTrailer(d.trailer, d.title);
     const th = e.target.closest('[data-theme]');
     if (th) startSearch({ mode: 'new', media: d.media, prompt: `Des ${d.media === 'tv' ? 'séries' : 'films'} sur le thème « ${th.dataset.theme} », dans l'esprit de ${d.title} (${d.year})` });
+    if (e.target.closest('[data-share]')) openShare('title', d.ref);
+    if (e.target.closest('[data-lists]'))
+      openListPicker(d, d.lists, {
+        onChange: (lists) => {
+          const n = lists.filter((l) => l.has).length;
+          $('[data-lists] span', body).innerHTML = `Listes${n ? ` <small>(${n})</small>` : ''}`;
+        },
+      });
     if (e.target.closest('[data-like-this]')) startSearch({ mode: 'new', media: 'any', prompt: `Des titres comme ${d.title} (${d.year}) : même atmosphère et même genre d'histoire, mais pas des suites ni des copies` });
   });
+}
+
+/** Les volets d'une saga, dans l'ordre, avec celui de la fiche repéré et ce que la personne en a vu. */
+function saga(d) {
+  if (!d.saga) return '';
+  const seen = d.saga.parts.filter((p) => p.mark?.seen).length;
+  return `<section class="row saga" data-row="saga">
+    <header class="row-head"><h2>${esc(d.saga.name)}</h2><p>${d.saga.parts.length} volets${seen ? `, tu en as vu ${seen}` : ''}</p></header>
+    <ol class="row-track saga-track">${d.saga.parts.map((p, i) => `<li class="${p.id === d.id ? 'here' : ''}"><span class="saga-n">${i + 1}</span>${poster(p)}${p.id === d.id ? '<span class="saga-here">Tu es ici</span>' : ''}</li>`).join('')}</ol>
+  </section>`;
 }
 
 function affinityText(a) {

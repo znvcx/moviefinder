@@ -1,0 +1,47 @@
+[
+  { "id": "secu-sql", "area": "sécurité", "title": "Injections SQL (SQLite)", "scope": "fix",
+    "focus": "Cherche les requêtes SQL construites par concaténation ou interpolation dans src/ : toute valeur dynamique doit passer par des paramètres liés (?) dans q.one / q.all / q.run." },
+  { "id": "secu-xss", "area": "sécurité", "title": "XSS dans la SPA", "scope": "fix",
+    "focus": "Relis public/js/ (components.js, ui.js, app.js et public/js/views/*.js) : vérifie l'échappement systématique des titres, synopsis, noms de personnes, listes, partages, demandes de recherche et textes générés par l'IA dans innerHTML, insertAdjacentHTML ou les template literals HTML." },
+  { "id": "secu-bulle", "area": "sécurité", "title": "Cloisonnement entre utilisateurs (bulle)", "scope": "fix", "sensitive": true,
+    "focus": "Vérifie dans src/routes/ (lists.js, shares.js, me.js, search.js, catalog.js) et src/services/ (marks.js, import.js, parental.js, engines.js) que chaque lecture, modification ou suppression filtre strictement par req.user.id / user_id sans fuite entre comptes." },
+  { "id": "secu-auth", "area": "sécurité", "title": "Sessions, CSRF et mots de passe", "scope": "fix", "sensitive": true,
+    "focus": "Relis src/lib/auth.js et src/routes/auth.js et admin.js : vérification de l'en-tête anti-CSRF (requireHeader), drapeaux de cookies (httpOnly, sameSite, secure), limiteur de débit, hachage scrypt, code d'installation, liens de réinitialisation et validation des entrées." },
+  { "id": "secu-ssrf", "area": "sécurité", "title": "Requêtes sortantes et SSRF", "scope": "fix", "sensitive": true,
+    "focus": "Relis src/lib/net.js, src/tmdb/client.js et src/llm/ (en particulier les base_url personnalisées pour OpenAI et compatibles) : aucune URL utilisateur appelée sans garde-fou SSRF, redirections vérifiées, taille et timeout bornés." },
+  { "id": "secu-chiffrement", "area": "sécurité", "title": "Chiffrement des clés API et secrets", "scope": "report", "sensitive": true,
+    "focus": "Audite src/lib/crypto.js, src/services/settings.js, src/services/engines.js et src/llm/ : les clés API (TMDB et moteurs IA) chiffrées en AES-256-GCM ne doivent jamais repartir vers le navigateur ni apparaître dans les logs, erreurs ou exports." },
+  { "id": "secu-prompts-llm", "area": "sécurité", "title": "Injection de prompt et sortie des LLM", "scope": "report", "sensitive": true,
+    "focus": "Relis src/reco/intent.js, rank.js, taste.js et src/llm/ : les entrées utilisateur (prompt, taste_note, noms de listes) et données TMDB injectées dans les prompts doivent être délimitées et bornées ; la sortie des modèles (JSON, pitch, refs) doit être validée, assainie et jamais interprétée comme du HTML ou une URL." },
+
+  { "id": "bugs-reco", "area": "bugs", "title": "Pipeline de recommandation et flux NDJSON", "scope": "fix",
+    "focus": "Relis src/reco/ (intent.js, retrieve.js, pipeline.js, rank.js, taste.js) et src/routes/search.js : cohérence des contraintes dures, dédoublonnage, affinages successifs (parent_id), mode sans IA, gestion des flux NDJSON interrompus et annulation côté client." },
+  { "id": "bugs-tmdb", "area": "bugs", "title": "Client TMDB, cache et normalisation", "scope": "fix",
+    "focus": "Relis src/tmdb/ (client.js, api.js, normalize.js, certs.js, providers.js, genres.js, countries.js) : gestion des erreurs HTTP/429, fallback sur cache périmé, expiration du cache SQLite, cas limites de normalisation (séries sans date, certificats manquants, affiches nulles)." },
+  { "id": "bugs-llm-usage", "area": "bugs", "title": "Fournisseurs LLM, repli et suivi des coûts", "scope": "fix",
+    "focus": "Relis src/llm/ (index.js, errors.js, pricing.js, providers/*.js) et src/services/engines.js : timeouts, parsing JSON tolérant, bascule entre moteurs en panne (callChain), calcul des coûts, quotas journaliers et budgets mensuels." },
+  { "id": "bugs-listes-partages", "area": "bugs", "title": "Listes, partages, imports et contrôle parental", "scope": "fix",
+    "focus": "Relis src/routes/lists.js, src/routes/shares.js et src/services/ (import.js, marks.js, parental.js) : cas limites d'import (doublons, formats invalides, taille), accès aux partages révoqués ou expirés, filtrage parental sur toutes les routes." },
+
+  { "id": "qualite-erreurs", "area": "qualité", "title": "Gestion des erreurs et code mort", "scope": "fix",
+    "focus": "Cherche les catch vides, erreurs avalées sans log, promesses non attendues et fonctions/imports inutilisés dans src/ et public/js/." },
+  { "id": "perf-requetes", "area": "performance", "title": "Requêtes SQLite et rendu front", "scope": "fix",
+    "focus": "Cherche les boucles N+1 dans src/routes/ et src/services/, les transactions manquantes lors d'insertions en masse (import, calibration, listes), et les re-rendus DOM ou appels réseau inutiles dans public/js/." },
+
+  { "id": "tests-unitaires", "area": "tests", "title": "Tests manquants (node:test)", "scope": "fix",
+    "focus": "Lis test/unit.test.js et test/api.test.js pour suivre le style existant, puis ajoute des tests node:test pour des fonctions ou routes non couvertes (listes, partages, import, contrôle parental, normalisation TMDB, sécurité). Ajoute uniquement des tests, sauf bug avéré." },
+
+  { "id": "accessibilite", "area": "interface", "title": "Accessibilité", "scope": "fix",
+    "focus": "Cherche dans public/index.html, public/js/components.js et public/js/views/*.js les boutons-icônes sans aria-label ni title, les champs sans label, les images sans alt, les modales ou tiroirs de fiches sans fermeture accessible et les contrastes faibles évidents. Corrige les cas simples." },
+  { "id": "ux-statut-erreurs", "area": "interface", "title": "UX : statut système, prévention et correction d'erreurs", "scope": "fix",
+    "focus": "Applique les heuristiques de Nielsen (1, 5, 9) dans public/js/ et public/css/app.css : repère les actions asynchrones sans état de chargement (disabled/spinner) ni retour visuel, les formulaires sans validation HTML5 adaptée (type, required), les actions destructrices sans confirmation, et les messages d'erreur techniques, éloignés du champ ou utilisant alert(). Corrige un ensemble ciblé de défauts avérés." },
+  { "id": "ux-formulaires-libelles", "area": "interface", "title": "UX : clarté des libellés, contrôle utilisateur et aide", "scope": "fix",
+    "focus": "Applique les heuristiques de Nielsen (2, 3, 6, 10) dans public/js/ et public/index.html : repère le jargon technique dans l'interface, les modales ou formulaires sans bouton Annuler ou fermeture claire, les champs sans <label> explicite ni placeholder parlant, et les réglages complexes (moteurs IA, quotas, contrôle parental, import) sans texte d'aide ou infobulle. Corrige les cas simples en français clair." },
+  { "id": "ux-navigation-hierarchie", "area": "interface", "title": "UX : cohérence, efficience clavier et minimalisme", "scope": "fix",
+    "focus": "Applique les heuristiques de Nielsen (4, 7, 8) dans public/js/ et public/css/app.css : vérifie la hiérarchie sémantique des titres (h1, h2, h3), la fluidité clavier (touche Échap sur les modales et fiches, autofocus pertinent, raccourcis), et l'encombrement visuel (un seul bouton primaire évident, actions secondaires atténuées). Corrige les écarts simples sans refonte visuelle." },
+
+  { "id": "docs-architecture", "area": "docs", "title": "Synchronisation de docs/ARCHITECTURE.md avec le code", "scope": "fix",
+    "focus": "Compare docs/ARCHITECTURE.md (arborescence, routes, tables, commandes, plafonds) à src/, src/db/schema.sql, public/js/views/ et aux scripts npm : corrige uniquement dans docs/ les fichiers, routes, vues ou tables cités qui n'existent plus ou ont changé, et ajoute ceux qui manquent. Ne touche pas au code." },
+  { "id": "meta-auto-improve", "area": "méta", "title": "Améliorer le script d'auto-amélioration", "scope": "report",
+    "focus": "Relis scripts/auto-improve/tasks.json, config.json, les derniers commits (git log -n 20) et .auto-improve/state.json pour repérer les angles morts du catalogue (nouvelles routes, vues ou services non couverts, tâches trop vagues ou redondantes, garde-fous manquants dans config.json). Propose 1 à 3 améliorations concrètes et pertinentes (nouvel axe ou refonte d'une tâche existante) avec le bloc JSON prêt à intégrer. Ne modifie rien (scripts/auto-improve/ est protégé) : consigne tes propositions." }
+]

@@ -6,13 +6,13 @@
 navigateur (modules JS natifs, sans build)
    │  fetch JSON, et flux NDJSON pour /api/search
    ▼
-Express 5 ─ routes/        auth, catalog, search, me, admin
+Express 5 ─ routes/        auth, catalog, search, me, lists, shares, stremio, admin
    │        reco/           intent → retrieve → rank → pipeline
-   │        tmdb/           client (cache SQLite), api, normalize, genres
+   │        tmdb/           client (cache SQLite), api, normalize, genres, countries, certs, providers
    │        llm/            fournisseurs (Anthropic, OpenAI et compatibles, Gemini)
-   │        services/       réglages de l'instance, moteurs IA, quotas
+   │        services/       réglages de l'instance, moteurs IA, quotas, avis (marks), import, contrôle parental
    ▼
-SQLite (node:sqlite, WAL) ─ users, sessions, settings, ai_engines, titles, marks, searches, usage, cache
+SQLite (node:sqlite, WAL) ─ users, sessions, settings, ai_engines, titles, marks, searches, usage, cache, lists, list_items, shares, reset_tokens
 ```
 
 ## La recherche (`src/reco/`)
@@ -41,3 +41,12 @@ Le profil de goût (`taste.js`) agrège les avis en affinités normalisées par 
 - TMDB : toutes les réponses sont mises en cache (6 h à 30 jours selon la nature), une copie périmée sert de secours si TMDB ne répond pas.
 - Images : servies directement par le CDN de TMDB (`image.tmdb.org`).
 - Bandes-annonces : `youtube-nocookie.com`, chargé seulement au clic.
+
+## Comptes, partage, sauvegarde
+
+- Portail (`lib/auth.js`, `ssoLogin`) : l'identifiant transmis par le proxy dans `SSO_HEADER` n'est cru que sur une connexion venue de la boucle locale. Le compte est retrouvé par `users.sso_user`, sinon créé sans mot de passe. Jamais rattaché d'office à un compte classique de même adresse (les adresses ne sont pas vérifiées) : `POST /me/link` le fait sur preuve du mot de passe et verse les données dans l'ancien compte. La session ouverte porte `via = 'sso'` et se ferme dès qu'une requête du proxy arrive sans identifiant (déconnexion du portail).
+- Mot de passe oublié : `reset_tokens` garde l'empreinte d'un jeton à usage unique (48 h), créé par l'administration ou `scripts/reset-link.mjs`. L'utiliser ferme toutes les sessions du compte.
+- Partage (`routes/shares.js`) : un jeton aléatoire désigne une recherche, une liste ou une fiche. La page publique `#/partage/<jeton>` lit `/api/shared/<jeton>`, construit uniquement depuis la base (aucun appel TMDB ni IA), sans adresse e-mail.
+- Addon Stremio (`routes/stremio.js`, monté sur `/stremio`, hors de `/api`) : `/stremio/<jeton>/manifest.json` et `/stremio/<jeton>/catalog/<type>/<id>[/<extra>].json`, en CORS ouvert. `users.stremio_token` garde l'empreinte du jeton, `stremio_token_enc` le jeton chiffré pour que les réglages le réaffichent (`/api/me/stremio` : lire, renouveler, désactiver). Le jeton vit dans `services/stremio.js`. Les rangées viennent de `homeData` (accueil sans titre à la une, gardé 20 min en mémoire), des avis et des listes en base, et de `runSearch` pour le catalogue de recherche. Pour épargner l'IA, une phrase n'y part que si elle décrit une envie (trois mots, ou un genre, un pays, une époque reconnus par `heuristicIntent`), n'est pas exactement un titre ou un nom connu de TMDB, n'a pas été cherchée dans les trois derniers jours (les résultats sont alors repris) et n'a pas été remplacée par une autre dans les 1,5 s (frappe en cours). Stremio demande films et séries en même temps : une seule recherche est lancée et gardée une heure. Une réponse vide n'est pas mise en cache. Le contrôle parental s'applique à chaque rangée. Ressource `stream` : sur la fiche d'un titre (`tt…`, ou `tt…:saison:épisode`), deux entrées à `externalUrl` ouvrent `/stremio/<jeton>/act/<réf>/(watchlist|seen|rate)`, qui applique l'avis par `writeMark` (idempotent) et répond par une petite page HTML sans script, avec les avis possibles. La lecture du manifeste prépare l'accueil en arrière-plan ; `users.stremio_used_at` note le passage de Stremio (au plus toutes les 5 minutes) pour les réglages. Chaque titre est converti en identifiant IMDb (lu en une requête dans les fiches résumées, sinon sur la fiche TMDB) ; ceux qui n'en ont pas sont omis.
+- Contrôle parental (`services/parental.js`, `tmdb/certs.js`) : `users.max_age` filtre toutes les listes (accueil, fiches, recherche, personnes). Un titre sans classification n'est montré que s'il relève de l'animation ou du familial.
+- Restauration (`routes/admin.js`) : le fichier reçu est vérifié (en-tête SQLite, tables, `quick_check`, au moins un administrateur), posé en `restore-pending.db`, puis le processus sort avec le code 75. Au démarrage suivant, `db/index.js` met l'ancienne base de côté et installe la nouvelle avant de l'ouvrir.

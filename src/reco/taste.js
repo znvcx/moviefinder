@@ -111,6 +111,9 @@ export function profileText(profile) {
   const kws = top(profile.raw.keywords, 8);
   if (kws.length) lines.push(`Recurring themes they like: ${kws.join(', ')}`);
   if (profile.note) lines.push(`In their own words: "${truncate(profile.note, 400)}"`);
+  // Ce que les recherches précédentes ont donné, une fois les titres vus : de quoi corriger le tir.
+  if (profile.feedback?.hits.length) lines.push(`Earlier suggestions they then watched and enjoyed: ${profile.feedback.hits.slice(0, 8).join('; ')}`);
+  if (profile.feedback?.misses.length) lines.push(`Earlier suggestions they then watched and disliked (avoid what made these miss): ${profile.feedback.misses.slice(0, 8).join('; ')}`);
   return lines.join('\n');
 }
 
@@ -140,4 +143,23 @@ export function profileSummary(profile) {
     decades: [...profile.raw.decades].sort((x, y) => x[0] - y[0]).map(([k, v]) => ({ key: String(k), label: `${k}`, value: Math.round(v * 100) / 100 })),
     keywords: top(profile.raw.keywords, 14),
   };
+}
+
+/** Titres proposés par les recherches passées, puis vus et notés : réussites et ratés. */
+export function suggestionFeedback(userId, profile) {
+  const byRef = new Map(profile.marks.map((m) => [m.ref, m]));
+  const hits = [];
+  const misses = [];
+  const seen = new Set();
+  for (const s of q.all('SELECT results FROM searches WHERE user_id = ? ORDER BY id DESC LIMIT 40', userId)) {
+    for (const it of jsonParse(s.results, {}).items || []) {
+      const m = byRef.get(it.ref);
+      if (!m || m.rating === null || seen.has(it.ref)) continue;
+      seen.add(it.ref);
+      const line = `${it.title}${it.year ? ` (${it.year})` : ''}`;
+      if (m.rating > 0) hits.push(line);
+      else misses.push(line);
+    }
+  }
+  return { hits, misses };
 }

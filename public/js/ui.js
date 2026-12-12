@@ -78,6 +78,13 @@ const P = {
   cards: '<rect x="6.5" y="3.5" width="11" height="15" rx="1.5"/><path d="M4 7v12.5a1.5 1.5 0 0 0 1.5 1.5H15"/>',
   logout: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  share: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/>',
+  listadd: '<path d="M4 6h11M4 12h11M4 18h7M18 14v7M14.5 17.5h7"/>',
+  upload: '<path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/>',
+  download: '<path d="M12 4v12m-5-5 5 5 5-5M4 15v5h16v-5"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
+  tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20.5h8"/>',
 };
 export const icon = (name, cls = '') =>
   `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
@@ -116,4 +123,23 @@ export const debounce = (fn, ms) => {
 /** Logo : un faisceau de projecteur et un écran. */
 export function wordmark(name = 'MovieFinder') {
   return `<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 9.5 18 4v24L4 22.5z" fill="currentColor" opacity=".35"/><rect x="18" y="6" width="10" height="20" rx="2" fill="currentColor"/></svg><span class="brand-name">${esc(name)}</span>`;
+}
+
+/** Date courte en français (« 12 janv. »), pour une sortie prochaine. */
+export const shortDate = (d) => {
+  const t = Date.parse(String(d || ''));
+  return Number.isFinite(t) ? new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
+};
+
+/** Adresse complète d'une page de l'application (lien de partage, de réinitialisation). */
+export const appUrl = (hash) => `${location.origin}${location.pathname}${hash}`;
+
+/** Copie un texte ; renvoie false si le navigateur refuse (page non sécurisée, permission). */
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,13 @@ import { startMockTmdb } from '../scripts/mock-tmdb.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'moviefinder-test-'));
-const port = 4100 + Math.floor(Math.random() * 400);
+// Un port libre, demandé au système (un port tiré au hasard peut être déjà pris).
+const port = await new Promise((resolve) => {
+  const probe = net.createServer().listen(0, '127.0.0.1', () => {
+    const p = probe.address().port;
+    probe.close(() => resolve(p));
+  });
+});
 const base = `http://127.0.0.1:${port}/api`;
 let server;
 let tmdb;
@@ -29,7 +36,19 @@ function startFakeLLM() {
       const user = data.messages[1].content;
       llmCalls.push({ system, user, auth: req.headers.authorization });
       let out;
-      if (system.includes('query-understanding')) {
+      const request = (/User request:\n"""([\s\S]*?)"""/.exec(user) || [])[1] || '';
+      if (system.includes('query-understanding') && !/romance/i.test(request)) {
+        // Demande quelconque : un plan minimal, avec les plateformes citées.
+        out = {
+          summary: 'Ta demande.',
+          media: /film/i.test(request) ? 'movie' : 'any',
+          genres: /thriller/i.test(request) ? ['thriller'] : [],
+          countries: /coréen/i.test(request) ? ['KR'] : [],
+          platforms: /canal/i.test(request) ? ['Canal+'] : [],
+          onMyServices: /mes plateformes/i.test(request),
+          candidates: [],
+        };
+      } else if (system.includes('query-understanding')) {
         out = {
           summary: 'Des romances coréennes récentes et originales.',
           media: 'any',
@@ -71,11 +90,11 @@ function startFakeLLM() {
 
 function client() {
   let cookie = '';
-  return async (method, p, body, { header = true } = {}) => {
+  const call = async (method, p, body, { header = true, headers = {}, raw = null } = {}) => {
     const res = await fetch(base + p, {
       method,
-      headers: { 'content-type': 'application/json', ...(header ? { 'x-moviefinder': '1' } : {}), cookie },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'content-type': raw ? 'application/octet-stream' : 'application/json', ...(header ? { 'x-moviefinder': '1' } : {}), cookie, ...headers },
+      body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
@@ -89,6 +108,8 @@ function client() {
     }
     return { status: res.status, data, headers: res.headers };
   };
+  call.cookie = () => cookie;
+  return call;
 }
 
 const done = (events) => events.find((e) => e.type === 'done') || assert.fail(`pas de fin : ${JSON.stringify(events.at(-1))}`);
@@ -99,7 +120,7 @@ before(async () => {
   const tmdbBase = `http://127.0.0.1:${tmdb.address().port}`;
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dataDir, APP_SECRET: 'x'.repeat(40), TMDB_API_KEY: 'test-key', TMDB_BASE_URL: tmdbBase, TMDB_IMAGE_BASE: `${tmdbBase}/t/p`, ALLOW_PRIVATE_URLS: 'true', SETUP_CODE: 'code-secret-123' },
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dataDir, APP_SECRET: 'x'.repeat(40), TMDB_API_KEY: 'test-key', TMDB_BASE_URL: tmdbBase, TMDB_IMAGE_BASE: `${tmdbBase}/t/p`, ALLOW_PRIVATE_URLS: 'true', SETUP_CODE: 'code-secret-123', SSO_HEADER: 'ynh_user', SSO_EMAIL_HEADER: 'ynh_user_email', SSO_NAME_HEADER: 'ynh_user_fullname', SSO_ADMINS: 'chef', SSO_PORTAL_URL: 'https://exemple.org/yunohost/sso/' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   server.stdout.on('data', (d) => (logs += d));
@@ -128,15 +149,21 @@ after(async () => {
 const admin = client();
 const member = client();
 
+/** Compte ouvert par le portail (SSO) : comme derrière SSOwat, chaque requête porte l'identifiant. */
+function ssoClient(login) {
+  const c = client();
+  return (method, p, body, opts = {}) => c(method, p, body, { ...opts, headers: { ynh_user: login, ynh_user_email: `${login}@example.org`, ...opts.headers } });
+}
+
 test("installation : le code d'installation donne le rôle d'administrateur", async () => {
   const about = await admin('GET', '/about');
   assert.deepEqual(about.data.setup, { codeRequired: true, firstUser: true });
-  const bad = await admin('POST', '/auth/register', { email: 'x@example.org', name: 'X', password: 'motdepasse123', setupCode: 'faux' });
+  const bad = await admin('POST', '/auth/register', { email: 'x@example.org', name: 'X', password: 'motdepasse-solide-42', setupCode: 'faux' });
   assert.equal(bad.status, 403);
-  const r = await admin('POST', '/auth/register', { email: 'admin@example.org', name: 'Admin', password: 'motdepasse123', setupCode: 'code-secret-123' });
+  const r = await admin('POST', '/auth/register', { email: 'admin@example.org', name: 'Admin', password: 'motdepasse-solide-42', setupCode: 'code-secret-123' });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   assert.equal(r.data.user.role, 'admin');
-  const m = await member('POST', '/auth/register', { email: 'membre@example.org', name: 'Membre', password: 'motdepasse123', region: 'CH' });
+  const m = await member('POST', '/auth/register', { email: 'membre@example.org', name: 'Membre', password: 'motdepasse-solide-42', region: 'CH' });
   assert.equal(m.data.user.role, 'user');
   assert.equal(m.data.user.region, 'CH');
   assert.equal((await admin('GET', '/about')).data.setup, null);
@@ -223,14 +250,14 @@ test('affiner : le fil garde les demandes précédentes et ne reprend pas les ti
   const shown = new Set(s1.items.map((i) => i.ref));
   assert.ok(!s2.items.some((i) => shown.has(i.ref)));
   const other = client();
-  await other('POST', '/auth/register', { email: 'autre@example.org', name: 'Autre', password: 'motdepasse123' });
+  await other('POST', '/auth/register', { email: 'autre@example.org', name: 'Autre', password: 'motdepasse-solide-42' });
   assert.equal((await other('GET', `/search/${s1.id}`)).status, 404, 'une recherche reste privée');
 });
 
 test('quota : au-delà du plafond quotidien, la recherche continue sans IA', async () => {
   await admin('PATCH', '/admin/settings', { dailyQuota: 1 });
   const q = client();
-  await q('POST', '/auth/register', { email: 'quota@example.org', name: 'Quota', password: 'motdepasse123' });
+  await q('POST', '/auth/register', { email: 'quota@example.org', name: 'Quota', password: 'motdepasse-solide-42' });
   const a = done((await q('POST', '/search', { prompt: 'Une romance coréenne' })).data);
   assert.ok(a.search.engine);
   assert.deepEqual(a.me.ai.quota, { limit: 1, used: 1 });
@@ -255,11 +282,11 @@ test('fiche, personne et recherche rapide', async () => {
 
 test("administration : suspendre un compte coupe ses sessions", async () => {
   const victim = client();
-  await victim('POST', '/auth/register', { email: 'suspendu@example.org', name: 'S', password: 'motdepasse123' });
+  await victim('POST', '/auth/register', { email: 'suspendu@example.org', name: 'S', password: 'motdepasse-solide-42' });
   const users = (await admin('GET', '/admin/users?q=suspendu')).data.users;
   await admin('PATCH', `/admin/users/${users[0].id}`, { disabled: true });
   assert.equal((await victim('GET', '/auth/me')).status, 401);
-  const relog = await client()('POST', '/auth/login', { email: 'suspendu@example.org', password: 'motdepasse123' });
+  const relog = await client()('POST', '/auth/login', { email: 'suspendu@example.org', password: 'motdepasse-solide-42' });
   assert.equal(relog.status, 403);
 });
 
@@ -273,7 +300,7 @@ test("en-têtes de sécurité", async () => {
 
 test('premiers pas : une grille de titres connus, puis les choix deviennent des avis', async () => {
   const newbie = client();
-  await newbie('POST', '/auth/register', { email: 'nouveau@example.org', name: 'Nouveau', password: 'motdepasse123' });
+  await newbie('POST', '/auth/register', { email: 'nouveau@example.org', name: 'Nouveau', password: 'motdepasse-solide-42' });
   const grid = await newbie('GET', '/welcome');
   assert.ok(grid.data.items.length >= 8, 'assez de titres à choisir');
   assert.ok(grid.data.items.some((t) => t.media === 'tv') && grid.data.items.some((t) => t.media === 'movie'), 'films et séries mêlés');
@@ -287,4 +314,373 @@ test('premiers pas : une grille de titres connus, puis les choix deviennent des 
   const again = await newbie('GET', '/welcome');
   assert.ok(!again.data.items.some((t) => [a.ref, b.ref, c.ref].includes(t.ref)), 'les titres choisis ne sont plus proposés');
   assert.equal((await newbie('POST', '/welcome', { liked: Array.from({ length: 130 }, (_, i) => `m${i + 1}`) })).status, 400);
+});
+
+// ---------------------------------------------------------------- plateformes, import, listes, partage, SSO, contrôle parental
+
+test('plateformes : choix dans les réglages, « sur mes plateformes » et « sur Canal+ » deviennent des contraintes', async () => {
+  const list = await member('GET', '/providers');
+  assert.ok(list.data.providers.some((p) => p.name === 'Netflix'));
+  // La personne vit en Suisse dans ce test : on la remet en France, là où le faux TMDB a des offres.
+  const me = await member('PATCH', '/me', { region: 'FR', providers: [8, '8', -3, 'x'] });
+  assert.deepEqual(me.data.user.providers, [8]);
+  const s = done((await member('POST', '/search', { prompt: 'Un film coréen sur mes plateformes', media: 'movie' })).data).search;
+  assert.ok(s.items.length > 0);
+  assert.ok(s.chips.some((c) => c.kind === 'provider'));
+  for (const it of s.items) assert.ok(it.onMine.some((p) => p.id === 8), `${it.title} n'est pas sur Netflix`);
+  const canal = done((await member('POST', '/search', { prompt: 'Un thriller sur Canal+', media: 'movie' })).data).search;
+  assert.deepEqual(canal.intent.providers.map((p) => p.id), [381]);
+  const t = await member('GET', `/title/${canal.items[0].media}/${canal.items[0].id}`);
+  assert.ok(t.data.providers.stream.some((p) => p.id === 381));
+  const home = await member('GET', '/home');
+  assert.ok(home.data.rows.some((r) => r.id === 'on-mine'), 'rangée « Sur tes plateformes »');
+  assert.ok(home.data.rows.some((r) => r.id === 'soon'), 'rangée « Bientôt »');
+});
+
+test('import : Letterboxd, IMDb et CSV libre, sans écraser les avis existants', async () => {
+  // Comptes créés par le portail : la limite d'inscriptions par adresse IP ne s'applique pas.
+  const u = ssoClient('import');
+  await u('PUT', '/marks/movie/680', { rating: -1 });
+  const files = [
+    { name: 'ratings.csv', text: 'Date,Name,Year,Letterboxd URI,Rating\n2024-01-02,Parasite,2019,https://boxd.it/a,5\n2024-01-03,Pulp Fiction,1994,https://boxd.it/b,5\n2024-01-04,Film Imaginaire,2001,https://boxd.it/c,4\n' },
+    { name: 'watchlist.csv', text: 'Date,Name,Year,Letterboxd URI\n2024-02-01,Dune,2021,https://boxd.it/d\n' },
+    { name: 'imdb.csv', text: 'Const,Your Rating,Date Rated,Title,Original Title,URL,Title Type,IMDb Rating,Runtime (mins),Year\ntt0001396,7,2023-05-01,Breaking Bad,Breaking Bad,x,TV Series,9.5,49,2008\n' },
+    { name: 'mes-films.csv', text: 'titre;année;note\n"Le Voyage de Chihiro";2001;9\nInception;2010;3\n' },
+    { name: 'lists/a-revoir.csv', text: 'Letterboxd list export v7\nDate,Name,Tags,URL,Description\n2024-01-01,À revoir,,https://boxd.it/l,\n\nPosition,Name,Year,URL,Description\n1,Old Boy,2003,https://boxd.it/o,\n' },
+  ];
+  const r = await u('POST', '/me/import', { files });
+  const end = r.data.find((e) => e.type === 'done') || assert.fail(JSON.stringify(r.data));
+  assert.equal(end.stats.rated, 4, 'Parasite, Breaking Bad, Chihiro, Inception');
+  assert.equal(end.stats.kept, 1, 'Pulp Fiction était déjà noté');
+  assert.equal(end.stats.watchlist, 1);
+  assert.equal(end.stats.lists, 1);
+  assert.deepEqual(end.missing, ['Film Imaginaire (2001)']);
+  const loved = (await u('GET', '/library?list=loved')).data.items.map((i) => i.title).sort();
+  assert.deepEqual(loved, ['Le Voyage de Chihiro', 'Parasite']);
+  const disliked = (await u('GET', '/library?list=disliked')).data.items.map((i) => i.title).sort();
+  assert.deepEqual(disliked, ['Inception', 'Pulp Fiction']);
+  assert.equal((await u('GET', '/library?list=liked')).data.items[0].title, 'Breaking Bad');
+  const lists = (await u('GET', '/lists')).data.lists;
+  assert.equal(lists[0].name, 'À revoir');
+  assert.equal(lists[0].count, 1);
+  // L'export se réimporte : rien de neuf, tout est gardé.
+  const exported = await fetch(base + '/me/export', { headers: { cookie: '' } });
+  assert.equal(exported.status, 401);
+  assert.equal((await u('POST', '/me/import', { files: [{ name: 'vide.csv', text: 'a,b\n1,2' }] })).status, 400);
+});
+
+test('listes personnelles : créer, ajouter depuis une fiche, renommer, retirer, supprimer', async () => {
+  const c = await member('POST', '/lists', { name: '  Pour Noël  ', item: { media: 'movie', id: 129 } });
+  assert.equal(c.status, 201);
+  const id = c.data.list.id;
+  assert.equal(c.data.list.name, 'Pour Noël');
+  assert.equal(c.data.list.count, 1);
+  await member('PUT', `/lists/${id}/items/tv/1396`);
+  const t = await member('GET', '/title/tv/1396');
+  assert.ok(t.data.lists.find((l) => l.id === id).has);
+  await member('PATCH', `/lists/${id}`, { name: 'Vacances' });
+  let l = (await member('GET', `/lists/${id}`)).data;
+  assert.equal(l.name, 'Vacances');
+  assert.equal(l.items.length, 2);
+  await member('DELETE', `/lists/${id}/items/movie/129`);
+  l = (await member('GET', `/lists/${id}`)).data;
+  assert.deepEqual(l.items.map((i) => i.ref), ['t1396']);
+  assert.equal((await admin('GET', `/lists/${id}`)).status, 404, 'une liste reste privée');
+  assert.equal((await member('POST', '/lists', { name: '   ' })).status, 400);
+  await member('DELETE', `/lists/${id}`);
+  assert.equal((await member('GET', `/lists/${id}`)).status, 404);
+});
+
+test('partage : un lien public en lecture seule, révocable', async () => {
+  const s = done((await member('POST', '/search', { prompt: 'Une romance coréenne' })).data).search;
+  const sh = await member('POST', '/shares', { kind: 'search', target: s.id });
+  assert.equal(sh.status, 201);
+  const again = await member('POST', '/shares', { kind: 'search', target: s.id });
+  assert.equal(again.data.token, sh.data.token, 'même lien pour la même recherche');
+  const visitor = client();
+  const pub = await visitor('GET', `/shared/${sh.data.token}`);
+  assert.equal(pub.status, 200);
+  assert.equal(pub.data.owner, 'Membre');
+  assert.equal(pub.data.items.length, s.items.length);
+  assert.ok(!JSON.stringify(pub.data).includes('membre@example.org'), "l'adresse ne fuit pas");
+  assert.equal((await admin('POST', '/shares', { kind: 'search', target: s.id })).status, 404, 'on ne partage que ce qui est à soi');
+  const title = await member('POST', '/shares', { kind: 'title', target: 'm496243' });
+  assert.equal((await visitor('GET', `/shared/${title.data.token}`)).data.items[0].title, 'Parasite');
+  await member('DELETE', `/shares/${sh.data.token}`);
+  assert.equal((await visitor('GET', `/shared/${sh.data.token}`)).status, 404);
+});
+
+test("mot de passe oublié : l'administrateur crée un lien à usage unique", async () => {
+  const u = ssoClient('oubli');
+  await u('POST', '/me/password', { password: 'motdepasse-solide-42' });
+  const other = client();
+  assert.equal((await other('POST', '/auth/login', { email: 'oubli@example.org', password: 'motdepasse-solide-42' })).status, 200);
+  const id = (await admin('GET', '/admin/users?q=oubli')).data.users[0].id;
+  assert.equal((await member('POST', `/admin/users/${id}/reset-link`)).status, 403);
+  const link = await admin('POST', `/admin/users/${id}/reset-link`);
+  const token = link.data.path.split('/').pop();
+  const visitor = client();
+  assert.equal((await visitor('GET', `/auth/reset/${token}`)).data.email, 'oubli@example.org');
+  assert.equal((await visitor('POST', '/auth/reset', { token, password: 'court' })).status, 400);
+  const ok = await visitor('POST', '/auth/reset', { token, password: 'nouveau-mot-de-passe' });
+  assert.equal(ok.status, 200);
+  assert.equal((await other('GET', '/auth/me')).status, 401, 'les anciennes sessions sont fermées');
+  assert.equal((await visitor('POST', '/auth/reset', { token, password: 'encore-un-autre' })).status, 404, 'usage unique');
+  assert.equal((await client()('POST', '/auth/login', { email: 'oubli@example.org', password: 'nouveau-mot-de-passe' })).status, 200);
+});
+
+test('portail (SSO) : compte créé à la première visite, ancien compte rattaché par mot de passe, déconnexion suivie', async () => {
+  const sso = client();
+  const h = { ynh_user: 'chef', ynh_user_email: 'chef@exemple.org', ynh_user_fullname: Buffer.from('Chéf Portail', 'utf8').toString('latin1') };
+  const me = await sso('GET', '/auth/me', undefined, { headers: h });
+  assert.equal(me.status, 200);
+  assert.equal(me.data.user.name, 'Chéf Portail');
+  assert.equal(me.data.user.role, 'admin', 'nommé par SSO_ADMINS');
+  assert.equal(me.data.user.sso, true);
+  assert.equal(me.data.user.hasPassword, false);
+  assert.equal(me.data.instance.portal, 'https://exemple.org/yunohost/sso/');
+  // Un compte du portail peut se donner un mot de passe sans l'ancien.
+  assert.equal((await sso('POST', '/me/password', { password: 'mot-de-passe-portail' }, { headers: h })).status, 200);
+  // Déconnecté du portail (plus d'en-tête) : la session ouverte par le portail se ferme.
+  assert.equal((await sso('GET', '/auth/me')).status, 401);
+  assert.equal((await client()('POST', '/auth/login', { email: 'chef@exemple.org', password: 'mot-de-passe-portail' })).status, 200, 'son mot de passe marche hors du portail');
+
+  // Même adresse qu'un compte classique : pas de rattachement d'office (l'adresse n'a jamais été vérifiée).
+  const p = client();
+  const ph = { headers: { ynh_user: 'membre', ynh_user_email: 'membre@example.org' } };
+  const fresh = await p('GET', '/auth/me', undefined, ph);
+  assert.notEqual(fresh.data.user.name, 'Membre');
+  assert.equal(fresh.data.user.noEmail, true);
+  assert.equal((await p('POST', '/me/link', { email: 'membre@example.org', password: 'mauvais-mot' }, ph)).status, 400);
+  await p('PUT', '/marks/movie/27205', { watchlist: true }, ph);
+  const linked = await p('POST', '/me/link', { email: 'membre@example.org', password: 'motdepasse-solide-42' }, ph);
+  assert.equal(linked.status, 200, JSON.stringify(linked.data));
+  assert.equal(linked.data.user.name, 'Membre');
+  assert.equal(linked.data.user.sso, true);
+  assert.equal((await p('GET', '/auth/me', undefined, ph)).data.user.email, 'membre@example.org');
+  assert.ok((await member('GET', '/library?list=watchlist')).data.items.some((i) => i.id === 27205), 'ce qui a été fait par le portail rejoint l’ancien compte');
+  assert.equal((await client()('POST', '/auth/login', { email: 'membre@example.org', password: 'motdepasse-solide-42' })).status, 200, 'le mot de passe marche toujours');
+  assert.equal((await member('POST', '/me/password', { password: 'sans-ancien-mdp' })).status, 400);
+  assert.equal((await client()('GET', '/auth/me', undefined, { headers: { ynh_user: '../x;y' } })).status, 401, 'identifiant invalide ignoré');
+});
+
+test('contrôle parental : un compte limité ne voit que des titres de son âge', async () => {
+  const kid = ssoClient('enfant');
+  await kid('GET', '/auth/me');
+  const id = (await admin('GET', '/admin/users?q=enfant')).data.users[0].id;
+  assert.equal((await admin('PATCH', `/admin/users/${id}`, { maxAge: 7 })).status, 400);
+  await admin('PATCH', `/admin/users/${id}`, { maxAge: 10 });
+  assert.equal((await kid('GET', '/auth/me')).data.user.maxAge, 10);
+  assert.equal((await kid('PATCH', '/me', { maxAge: null })).data.user.maxAge, 10, 'la personne ne peut pas lever la limite');
+  assert.equal((await kid('GET', '/title/movie/670')).status, 403, 'Old Boy (16 ans) est bloqué');
+  assert.equal((await kid('GET', '/title/movie/129')).status, 200, 'Chihiro (tous publics) passe');
+  const s = done((await kid('POST', '/search', { prompt: 'Un film coréen', media: 'movie' })).data).search;
+  assert.ok(!s.items.some((i) => [670, 496243, 290098].includes(i.id)), 'aucun titre classé au-dessus de 10 ans');
+  const home = await kid('GET', '/home');
+  const shown = home.data.rows.flatMap((r) => r.items.map((i) => i.id));
+  assert.ok(!shown.includes(670) && !shown.includes(1396));
+  const quick = await kid('GET', '/quick?q=old');
+  assert.ok(!quick.data.results.some((r) => r.id === 670));
+});
+
+test('sagas, retour sur les suggestions, consommation et sauvegarde', async () => {
+  const t = await member('GET', '/title/movie/438631');
+  assert.equal(t.data.saga.name, 'Dune - Saga');
+  assert.deepEqual(t.data.saga.parts.map((p) => p.id), [438631, 693134], 'dans l’ordre de sortie');
+  const s = done((await member('POST', '/search', { prompt: 'Une romance coréenne récente', media: 'any' })).data).search;
+  const it = s.items.find((i) => i.ref !== undefined);
+  await member('PUT', `/marks/${it.media}/${it.id}`, { rating: -1 });
+  const hist = (await member('GET', '/search')).data.searches.find((x) => x.id === s.id);
+  assert.equal(hist.feedback.disliked, 1);
+  const usage = await admin('GET', '/admin/usage');
+  assert.equal(usage.data.months.length, 12);
+  assert.ok(usage.data.people.some((p) => p.name === 'Membre' && p.calls > 0));
+  assert.equal((await client()('POST', '/admin/backup', {})).status, 401);
+  assert.equal((await admin('POST', '/admin/backup', { password: 'faux' })).status, 403, 'mot de passe redemandé');
+  const backup = await fetch(base + '/admin/backup', { method: 'POST', headers: { 'content-type': 'application/json', 'x-moviefinder': '1', cookie: admin.cookie() }, body: JSON.stringify({ password: 'motdepasse-solide-42' }) });
+  assert.equal(backup.status, 200);
+  assert.equal(Buffer.from(await backup.arrayBuffer()).subarray(0, 15).toString(), 'SQLite format 3');
+  assert.equal((await admin('POST', '/admin/restore', undefined, { raw: Buffer.from('pas une base') })).status, 403);
+  const bad = await admin('POST', '/admin/restore', undefined, { raw: Buffer.from('pas une base'), headers: { 'x-mf-password': encodeURIComponent('motdepasse-solide-42') } });
+  assert.equal(bad.status, 400);
+});
+
+test('compte : changer d’adresse, de mot de passe, voir et fermer ses appareils, supprimer', async () => {
+  const a = client();
+  const b = client();
+  assert.equal((await a('POST', '/auth/register', { email: 'motdepasse@example.org', name: 'Faible', password: 'azertyuiop123' })).status, 400, 'mot de passe trop courant');
+  assert.equal((await a('POST', '/auth/register', { email: 'claude.dupont@example.org', name: 'Claude', password: 'claude.dupont-2024' })).status, 400, 'reprend l’adresse');
+  assert.equal((await a('POST', '/auth/register', { email: 'compte@example.org', name: 'Compte', password: 'un-mot-de-passe-solide' })).status, 201);
+  assert.equal((await b('POST', '/auth/login', { email: 'compte@example.org', password: 'un-mot-de-passe-solide' }, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/605.1' } })).status, 200);
+
+  // Appareils
+  const list = (await a('GET', '/me/sessions')).data.sessions;
+  assert.equal(list.length, 2);
+  assert.equal(list.filter((x) => x.current).length, 1);
+  const phone = list.find((x) => !x.current);
+  assert.equal(phone.device, 'Safari · iOS');
+  assert.equal((await a('DELETE', `/me/sessions/${list.find((x) => x.current).id}`)).status, 400);
+  assert.equal((await member('DELETE', `/me/sessions/${phone.id}`)).status, 404, 'les appareils des autres sont hors d’atteinte');
+  assert.equal((await a('DELETE', `/me/sessions/${phone.id}`)).status, 200);
+  assert.equal((await b('GET', '/auth/me')).status, 401);
+
+  // Adresse e-mail
+  await b('POST', '/auth/login', { email: 'compte@example.org', password: 'un-mot-de-passe-solide' });
+  assert.equal((await a('POST', '/me/email', { email: 'nouvelle@example.org', current: 'faux' })).status, 400);
+  assert.equal((await a('POST', '/me/email', { email: 'membre@example.org', current: 'un-mot-de-passe-solide' })).status, 409);
+  assert.equal((await a('POST', '/me/email', { email: 'pas-une-adresse', current: 'un-mot-de-passe-solide' })).status, 400);
+  const changed = await a('POST', '/me/email', { email: 'Nouvelle@Example.org', current: 'un-mot-de-passe-solide' });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.data.user.email, 'nouvelle@example.org');
+  assert.equal(changed.data.revoked, 1);
+  assert.equal((await b('GET', '/auth/me')).status, 401, 'les autres appareils sont déconnectés');
+  assert.equal((await client()('POST', '/auth/login', { email: 'compte@example.org', password: 'un-mot-de-passe-solide' })).status, 401);
+  assert.equal((await client()('POST', '/auth/login', { email: 'nouvelle@example.org', password: 'un-mot-de-passe-solide' })).status, 200);
+
+  // Mot de passe
+  assert.equal((await a('POST', '/me/password', { current: 'un-mot-de-passe-solide', password: 'un-mot-de-passe-solide' })).status, 400, 'identique');
+  assert.equal((await a('POST', '/me/password', { current: 'un-mot-de-passe-solide', password: '1234567890' })).status, 400, 'trop courant');
+  assert.equal((await a('POST', '/me/password', { current: 'un-mot-de-passe-solide', password: 'autre-phrase-de-passe' })).status, 200);
+
+  // Profil
+  const prof = await a('PATCH', '/me', { name: 'Compte renommé', region: 'BE', language: 'fr-BE' });
+  assert.equal(prof.data.user.name, 'Compte renommé');
+  assert.equal(prof.data.user.region, 'BE');
+
+  // Suppression
+  assert.equal((await a('DELETE', '/me', { password: 'faux' })).status, 400);
+  assert.equal((await a('DELETE', '/me', { password: 'autre-phrase-de-passe' })).status, 200);
+  assert.equal((await a('GET', '/auth/me')).status, 401);
+  assert.equal((await admin('GET', '/admin/users?q=nouvelle')).data.users.length, 0, 'le compte n’existe plus');
+});
+
+test('addon Stremio : adresse secrète, rangées en identifiants IMDb, recherche IA lancée une seule fois', async () => {
+  const s = ssoClient('spectateur');
+  assert.equal((await s('GET', '/me/stremio')).data.url, null, 'désactivé par défaut');
+  const url = (await s('POST', '/me/stremio')).data.url;
+  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/stremio\/[\w-]{20,}\/manifest\.json$/);
+  assert.equal((await s('GET', '/me/stremio')).data.url, url, "l'adresse se réaffiche");
+  const root = url.replace(/manifest\.json$/, '');
+  const get = async (p) => {
+    const res = await fetch(root + p);
+    return { status: res.status, headers: res.headers, data: await res.json() };
+  };
+
+  const man = await get('manifest.json');
+  assert.equal(man.status, 200);
+  assert.equal(man.headers.get('access-control-allow-origin'), '*');
+  assert.deepEqual(man.data.resources, ['catalog', 'stream']);
+  const ids = man.data.catalogs.map((c) => `${c.type}/${c.id}`);
+  for (const id of ['movie/mf.for-you', 'series/mf.watchlist', 'movie/mf.search', 'series/mf.search']) assert.ok(ids.includes(id), id);
+  assert.ok(man.data.catalogs.find((c) => c.id === 'mf.search').extra.some((e) => e.name === 'search' && e.isRequired));
+
+  // « À voir » et listes : les titres sont désignés par leur identifiant IMDb.
+  await s('PUT', '/marks/movie/496243', { watchlist: true });
+  const wl = await get('catalog/movie/mf.watchlist.json');
+  assert.equal(wl.data.metas[0].id, 'tt0496243');
+  assert.equal(wl.data.metas[0].type, 'movie');
+  assert.equal(wl.data.metas[0].name, 'Parasite');
+  assert.match(wl.data.metas[0].poster, /\/t\/p\/w342\//);
+  assert.equal((await get('catalog/series/mf.watchlist.json')).data.metas.length, 0, 'un film ne va pas dans les séries');
+  assert.equal((await get('catalog/movie/mf.watchlist/skip=100.json')).data.metas.length, 0);
+  const list = { data: (await s('POST', '/lists', { name: 'Pour Noël' })).data.list };
+  await s('PUT', `/lists/${list.data.id}/items/movie/496243`);
+  assert.ok((await get('manifest.json')).data.catalogs.some((c) => c.id === `mf.list.${list.data.id}` && c.name === 'Pour Noël' && c.type === 'movie'));
+  assert.equal((await get(`catalog/movie/mf.list.${list.data.id}.json`)).data.metas[0].id, 'tt0496243');
+  assert.equal((await get('catalog/movie/mf.for-you.json')).status, 200);
+
+  // Recherche tapée dans Stremio : films et séries demandés en même temps, une seule recherche faite.
+  const before = (await s('GET', '/search')).data.searches.length;
+  const extra = `search=${encodeURIComponent('Une romance coréenne & tendre, façon Mr. Kim')}.json`;
+  const [movies, shows] = await Promise.all([get(`catalog/movie/mf.search/${extra}`), get(`catalog/series/mf.search/${extra}`)]);
+  const metas = [...movies.data.metas, ...shows.data.metas];
+  assert.ok(metas.length > 0, 'des résultats');
+  assert.ok(metas.every((m) => /^tt\d+$/.test(m.id)));
+  assert.ok(movies.data.metas.every((m) => m.type === 'movie') && shows.data.metas.every((m) => m.type === 'series'));
+  assert.ok(metas.some((m) => m.description?.includes('colle à ta demande')), "l'argument de l'IA sert de résumé");
+  const history = (await s('GET', '/search')).data.searches;
+  assert.equal(history.length, before + 1, 'une seule recherche, gardée dans l’historique');
+  assert.equal(history[0].prompt, 'Une romance coréenne & tendre, façon Mr. Kim');
+  const last = await get('catalog/movie/mf.last-search.json');
+  assert.deepEqual(last.data.metas.map((m) => m.id), movies.data.metas.map((m) => m.id));
+
+  // Économie d'IA : un titre exact, un mot isolé ou une phrase déjà cherchée ne relancent pas l'IA.
+  const calls = llmCalls.length;
+  const count = async () => (await s('GET', '/search')).data.searches.length;
+  const n = await count();
+  assert.equal((await get(`catalog/movie/mf.search/search=Parasite.json`)).data.metas.length, 0, 'un titre : Stremio le trouve sans nous');
+  assert.equal((await get(`catalog/movie/mf.search/search=${encodeURIComponent('Inception')}.json`)).data.metas.length, 0);
+  const again = await get(`catalog/series/mf.search/search=${encodeURIComponent('une romance  coréenne & tendre, façon MR KIM !')}.json`);
+  assert.deepEqual(again.data.metas.map((m) => m.id), shows.data.metas.map((m) => m.id), 'même phrase : mêmes résultats');
+  assert.equal(llmCalls.length, calls, "aucun appel à l'IA");
+  assert.equal(await count(), n);
+  // Frappe en cours : seule la phrase finale part à l'IA.
+  const typed = ['Un thriller coréen', 'Un thriller coréen sombre'];
+  const [partial, final] = await Promise.all([get(`catalog/movie/mf.search/search=${encodeURIComponent(typed[0])}.json`), new Promise((r) => setTimeout(r, 300)).then(() => get(`catalog/movie/mf.search/search=${encodeURIComponent(typed[1])}.json`))]);
+  assert.equal(partial.data.metas.length, 0);
+  assert.equal(partial.data.cacheMaxAge, 0, "le début de frappe n'est pas gardé par Stremio");
+  assert.equal(await count(), n + 1);
+  assert.equal((await s('GET', '/search')).data.searches[0].prompt, typed[1]);
+  assert.equal(final.status, 200);
+
+  // Nouvelle adresse : l'ancienne ne marche plus ; désactivé : plus rien.
+  const renewed = (await s('POST', '/me/stremio')).data.url;
+  assert.notEqual(renewed, url);
+  assert.equal((await get('manifest.json')).status, 404);
+  assert.equal((await fetch(renewed)).status, 200);
+  await s('DELETE', '/me/stremio');
+  assert.equal((await fetch(renewed)).status, 404);
+  assert.equal((await fetch(root.replace(/[\w-]+\/$/, 'pas-un-jeton/') + 'manifest.json')).status, 404);
+});
+
+test('addon Stremio : le contrôle parental vaut aussi pour « à voir » et les listes', async () => {
+  const kid = ssoClient('petit');
+  await kid('PUT', '/marks/movie/496243', { watchlist: true });
+  await kid('PUT', '/marks/movie/129', { watchlist: true });
+  const id = (await admin('GET', '/admin/users?q=petit')).data.users[0].id;
+  await admin('PATCH', `/admin/users/${id}`, { maxAge: 10 });
+  const root = (await kid('POST', '/me/stremio')).data.url.replace(/manifest\.json$/, '');
+  const wl = await (await fetch(root + 'catalog/movie/mf.watchlist.json')).json();
+  assert.deepEqual(wl.metas.map((m) => m.id), ['tt0000129'], 'Parasite (16 ans) est retiré, Chihiro reste');
+  assert.equal((await fetch(root + 'manifest.json', { method: 'POST' })).status, 405, 'lecture seule');
+});
+
+test('addon Stremio : « à voir » et avis donnés depuis la fiche Stremio', async () => {
+  const s = ssoClient('cinephile');
+  const url = (await s('POST', '/me/stremio')).data.url;
+  const root = url.replace(/manifest\.json$/, '');
+  assert.equal((await s('GET', '/me/stremio')).data.usedAt, null, 'Stremio ne s’est pas encore connecté');
+  const man = await (await fetch(url)).json();
+  assert.ok(man.resources.includes('stream'));
+  assert.ok((await s('GET', '/me/stremio')).data.usedAt, 'le passage de Stremio est noté');
+
+  const streams = async (id = 'tt0496243') => (await (await fetch(`${root}stream/movie/${id}.json`)).json()).streams;
+  let list = await streams();
+  assert.equal(list.length, 2);
+  assert.match(list[0].description, /Ajouter à ma liste « à voir »/);
+  const page = await fetch(list[0].externalUrl);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-type'), /text\/html/);
+  const html = await page.text();
+  assert.match(html, /Parasite \(2019\)/);
+  assert.match(html, /Ajouté à ta liste « à voir »/);
+  assert.ok(!/<script/i.test(html), 'page sans script');
+  assert.equal((await s('GET', '/title/movie/496243')).data.mark.watchlist, true);
+
+  list = await streams();
+  assert.match(list[0].description, /Dans ta liste « à voir »/);
+  // « Je l'ai vu », puis l'avis : le titre quitte « à voir » et nourrit le profil.
+  const seen = await (await fetch(list[1].externalUrl)).text();
+  assert.match(seen, /Noté comme vu/);
+  const loved = /href="([^"]*\/rate\?v=2)"/.exec(seen)[1].replace(/&amp;/g, '&');
+  assert.match(await (await fetch(loved)).text(), /Noté : adoré/);
+  const mark = (await s('GET', '/title/movie/496243')).data.mark;
+  assert.deepEqual([mark.seen, mark.rating, mark.watchlist], [true, 2, false]);
+  assert.match((await streams())[1].description, /Vu · Adoré/);
+
+  // Épisode d'une série : l'identifiant porte saison et épisode.
+  assert.equal((await (await fetch(`${root}stream/series/tt0001396:1:2.json`)).json()).streams.length, 2);
+  assert.equal((await streams('tt9999999')).length, 0, 'titre inconnu : rien');
+  assert.equal((await fetch(list[0].externalUrl.replace(/act\/m\d+/, 'act/x1'))).status, 404);
+  assert.equal((await fetch(`${root}act/m496243/rate?v=5`)).status, 404, 'avis invalide');
 });

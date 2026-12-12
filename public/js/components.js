@@ -1,7 +1,7 @@
 // Briques réutilisées par les vues : affiches, rangées, boutons d'avis, bande-annonce, lumière d'ambiance.
 import { api } from './api.js';
 import { state, setMark, markFor } from './state.js';
-import { esc, img, icon, toast, toastError, $, $$, years } from './ui.js';
+import { esc, img, icon, toast, toastError, $, $$, years, shortDate, appUrl, copyText } from './ui.js';
 
 export const titleHref = (t) => `#/t/${t.media}/${t.id}`;
 
@@ -18,7 +18,7 @@ export function poster(t, { size = 'w342', caption = true } = {}) {
   return `<a class="poster" href="${titleHref(t)}" data-ref="${esc(t.ref || '')}" data-poster>
     <span class="poster-frame">${src ? `<img src="${src}" alt="" loading="lazy" decoding="async">` : `<span class="poster-empty">${esc(t.title)}</span>`}
       <span class="poster-badges" data-badges="${esc(t.ref || '')}">${badges}</span></span>
-    ${caption ? `<span class="poster-cap"><span class="poster-title">${esc(t.title)}</span><span class="poster-year">${esc(years(t))}${t.media === 'tv' ? ' · série' : ''}</span></span>` : ''}
+    ${caption ? `<span class="poster-cap"><span class="poster-title">${esc(t.title)}</span><span class="poster-year">${t.soon ? `<b class="poster-soon">${esc(shortDate(t.soon))}</b>` : esc(years(t))}${t.media === 'tv' ? ' · série' : ''}</span></span>` : ''}
   </a>`;
 }
 
@@ -197,4 +197,96 @@ export function ambient(path, size = 'w780') {
 export function meter(score, label = '') {
   const v = Math.max(0, Math.min(100, Number(score) || 0));
   return `<span class="meter" title="${esc(label)}"><span class="meter-bar"><span style="width:${v}%"></span></span><span class="meter-val">${v}<small> %</small></span></span>`;
+}
+
+// ---------------------------------------------------------------- fenêtres (partage, listes)
+
+/** Petite fenêtre modale ; se ferme par Échap, le bouton ou un clic à côté, et disparaît du DOM. */
+export function modal(title, body, { cls = '' } = {}) {
+  const dlg = document.createElement('dialog');
+  dlg.className = `pop ${cls}`;
+  dlg.innerHTML = `<div class="pop-box"><header class="pop-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></header><div class="pop-body">${body}</div></div>`;
+  document.body.append(dlg);
+  const close = () => dlg.close();
+  dlg.querySelector('[data-close]').addEventListener('click', close);
+  dlg.addEventListener('click', (e) => e.target === dlg && close());
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.showModal();
+  return dlg;
+}
+
+const SHARE_WHAT = { search: 'cette recherche', list: 'cette liste', title: 'ce titre' };
+
+/** Crée (ou retrouve) le lien de partage et le propose : copier, partager, ou arrêter de partager. */
+export async function openShare(kind, target, { onChange } = {}) {
+  let token;
+  try {
+    token = (await api.post('/shares', { kind, target })).token;
+  } catch (err) {
+    return toastError(err);
+  }
+  onChange?.(token);
+  const url = appUrl(`#/partage/${token}`);
+  const dlg = modal(`Partager ${SHARE_WHAT[kind]}`, `
+    <p class="muted small">Toute personne qui a ce lien voit ${SHARE_WHAT[kind]}, même sans compte. Elle voit ton prénom, pas ton adresse.</p>
+    <div class="share-row"><input class="share-url" readonly value="${esc(url)}" aria-label="Lien de partage"><button type="button" class="btn btn-lamp btn-sm" data-copy>Copier</button></div>
+    <div class="form-actions">${navigator.share ? `<button type="button" class="btn btn-ghost btn-sm" data-native>${icon('share')}<span>Envoyer…</span></button>` : ''}
+    <button type="button" class="link danger" data-revoke>Ne plus partager</button></div>`);
+  const input = $('.share-url', dlg);
+  input.addEventListener('focus', () => input.select());
+  $('[data-copy]', dlg).addEventListener('click', async () => {
+    if (await copyText(url)) toast('Lien copié.');
+    else {
+      input.focus();
+      toast('Sélectionne le lien et copie-le.');
+    }
+  });
+  $('[data-native]', dlg)?.addEventListener('click', () => navigator.share({ url }).catch(() => {}));
+  $('[data-revoke]', dlg).addEventListener('click', async () => {
+    try {
+      await api.del(`/shares/${token}`);
+      onChange?.(null);
+      dlg.close();
+      toast('Le lien ne marche plus.');
+    } catch (err) {
+      toastError(err);
+    }
+  });
+}
+
+/** Ajouter un titre à ses listes personnelles, ou en créer une. lists : [{ id, name, has }]. */
+export function openListPicker(t, lists, { onChange } = {}) {
+  const paint = () =>
+    lists.length
+      ? `<ul class="pick-lists">${lists.map((l) => `<li><label class="check"><input type="checkbox" data-list="${esc(l.id)}" ${l.has ? 'checked' : ''}><span>${esc(l.name)}</span></label></li>`).join('')}</ul>`
+      : '<p class="muted small">Tu n’as pas encore de liste. Crée la première :</p>';
+  const dlg = modal('Ajouter à une liste', `<div data-lists>${paint()}</div>
+    <form class="share-row" data-new><input name="name" maxlength="60" placeholder="Nouvelle liste (Pour Noël, Avec les enfants…)" aria-label="Nom de la nouvelle liste" required><button class="btn btn-ghost btn-sm" type="submit">${icon('plus')}<span>Créer</span></button></form>`);
+  dlg.addEventListener('change', async (e) => {
+    const box = e.target.closest('[data-list]');
+    if (!box) return;
+    const l = lists.find((x) => x.id === box.dataset.list);
+    try {
+      if (box.checked) await api.put(`/lists/${l.id}/items/${t.media}/${t.id}`);
+      else await api.del(`/lists/${l.id}/items/${t.media}/${t.id}`);
+      l.has = box.checked;
+      onChange?.(lists);
+    } catch (err) {
+      box.checked = !box.checked;
+      toastError(err);
+    }
+  });
+  $('[data-new]', dlg).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const { list } = await api.post('/lists', { name: e.target.name.value, item: { media: t.media, id: t.id } });
+      lists.unshift({ id: list.id, name: list.name, has: true });
+      e.target.reset();
+      $('[data-lists]', dlg).innerHTML = paint();
+      onChange?.(lists);
+      toast(`Ajouté à « ${list.name} ».`);
+    } catch (err) {
+      toastError(err);
+    }
+  });
 }

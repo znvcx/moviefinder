@@ -13,6 +13,8 @@ import * as calibrate from './views/calibrate.js';
 import * as welcome from './views/welcome.js';
 import * as settings from './views/settings.js';
 import * as admin from './views/admin.js';
+import * as shared from './views/shared.js';
+import * as reset from './views/reset.js';
 
 const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
@@ -20,6 +22,7 @@ const routes = [
   [/^#\/r\/en-cours$/, results, 'home'],
   [new RegExp(`^#/r/${UUID}$`, 'i'), results, 'home'],
   [/^#\/p\/(\d+)$/, personView, ''],
+  [new RegExp(`^#/liste/l/${UUID}$`, 'i'), library, 'liste'],
   [/^#\/liste(?:\/(\w+))?$/, library, 'liste'],
   [/^#\/recherches$/, historyView, 'recherches'],
   [/^#\/calibrer$/, calibrate, 'calibrer'],
@@ -28,6 +31,11 @@ const routes = [
   [/^#\/admin$/, admin, ''],
 ];
 const TITLE_RE = /^#\/t\/(movie|tv)\/(\d+)$/;
+// Pages lisibles sans compte : un partage, un lien de nouveau mot de passe.
+const PUBLIC = [
+  [/^#\/partage\/([\w-]{10,40})$/, shared],
+  [/^#\/nouveau-mot-de-passe\/([\w-]{10,60})$/, reset],
+];
 
 const app = document.getElementById('app');
 let cleanup = null;
@@ -60,7 +68,14 @@ function shell() {
           <a role="menuitem" href="#/liste/gouts">${icon('heart')}Mon profil de goût</a>
           <a role="menuitem" href="#/reglages">${icon('gear')}Réglages</a>
           ${me.user.role === 'admin' ? `<a role="menuitem" href="#/admin">${icon('shield')}Administration</a>` : ''}
-          <button type="button" role="menuitem" data-logout>${icon('logout')}Se déconnecter</button>
+          ${
+            me.user.sso
+              ? // Venu du portail : se déconnecter ici ne servirait à rien, le portail reconnecterait aussitôt.
+                me.instance.portal
+                ? `<a role="menuitem" href="${esc(me.instance.portal)}">${icon('logout')}Portail (déconnexion)</a>`
+                : ''
+              : `<button type="button" role="menuitem" data-logout>${icon('logout')}Se déconnecter</button>`
+          }
         </div>
       </div>
     </header>
@@ -95,7 +110,7 @@ function bindShell() {
   });
   document.addEventListener('click', (e) => !e.target.closest('.menu') && close());
   pop.addEventListener('click', (e) => e.target.closest('a') && close());
-  $('[data-logout]').addEventListener('click', async () => {
+  $('[data-logout]')?.addEventListener('click', async () => {
     await api.post('/auth/logout').catch(() => {});
     state.me = null;
     location.hash = '#/';
@@ -164,6 +179,15 @@ function bindQuick() {
 
 async function route() {
   const hash = location.hash || '#/';
+  const pub = PUBLIC.find(([re]) => re.test(hash));
+  if (pub) {
+    cleanup?.();
+    currentKey = null;
+    title.close();
+    app.innerHTML = '';
+    cleanup = (await pub[1].render(app, ...pub[0].exec(hash).slice(1))) || null;
+    return;
+  }
   if (!state.me) {
     cleanup?.();
     cleanup = null;

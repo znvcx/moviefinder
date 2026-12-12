@@ -2,14 +2,18 @@ import { Router } from 'express';
 import { q, now } from '../db/index.js';
 import { HttpError, jsonParse, cleanText, pool } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
-import { getDetails, trending, recommendationsOf, discover, topRated, popular, person, quickSearch } from '../tmdb/api.js';
+import { getDetails, trending, recommendationsOf, discover, topRated, popular, person, quickSearch, collection, upcoming } from '../tmdb/api.js';
 import { ref, parseRef } from '../tmdb/normalize.js';
-import { mePayload } from './auth.js';
+import { mePayload, userProviders } from './auth.js';
 import { GENRES, genreLabel } from '../tmdb/genres.js';
 import { buildProfile, tasteScore, profileSummary } from '../reco/taste.js';
-import { markOf } from '../reco/pipeline.js';
+import { markOf, writeMark, userCtx } from '../services/marks.js';
+import { filterForAge, isLimited } from '../services/parental.js';
+import { ageAllowed, certFilter } from '../tmdb/certs.js';
+import { watchProviders } from '../tmdb/providers.js';
 
 export const router = Router();
+export { parseMedia, parseId, marksMap, withMarks, itemOfRow };
 
 // Garde-fou : chaque page sollicite TMDB, on borne le rythme par personne.
 router.use((req, _res, next) => {
@@ -17,7 +21,7 @@ router.use((req, _res, next) => {
   next();
 });
 
-const ctx = (u) => ({ language: u.language || 'fr-FR', region: u.region || 'FR' });
+const ctx = userCtx;
 
 function parseMedia(m) {
   if (m !== 'movie' && m !== 'tv') throw new HttpError(400, 'Type de titre inconnu.');
@@ -38,15 +42,24 @@ const bayes = (c) => (c.vote * c.votes + 6.6 * 150) / (c.votes + 150);
 
 // ---------------------------------------------------------------- accueil
 
-router.get('/home', async (req, res) => {
-  const { language, region } = ctx(req.user);
-  const profile = buildProfile(req.user.id, req.user.taste_note);
-  const marks = marksMap(req.user.id);
+router.get('/home', async (req, res) => res.json(await homeData(req.user)));
+
+/** Rangées de l'accueil (aussi servies à Stremio par l'addon, qui n'a pas besoin du titre à la une). */
+export async function homeData(user, { withHero = true } = {}) {
+  const { language, region } = ctx(user);
+  const profile = buildProfile(user.id, user.taste_note);
+  const marks = marksMap(user.id);
+  const services = userProviders(user);
+  const limited = isLimited(user);
   const hide = (c) => !profile.disliked.has(ref(c));
   const fresh = (c) => hide(c) && !profile.seen.has(ref(c));
   const rows = [];
 
-  const trend = (await trending(language).catch(() => [])).filter(hide);
+  // Compte limité en âge : les listes larges partent de titres familiaux et de films classés pour cet âge.
+  const safe = limited ? { ...certFilter(region, user.max_age) } : {};
+  const trend = limited
+    ? (await discover('movie', { sort_by: 'popularity.desc', 'vote_count.gte': 200, ...safe }, language).catch(() => [])).filter(hide)
+    : (await trending(language).catch(() => [])).filter(hide);
 
   // « Pour toi » : recommandations TMDB des derniers coups de cœur, recoupées et pondérées par le profil (sans IA, donc gratuit).
   const anchors = [...profile.lists.loved, ...profile.lists.liked].slice(0, 6);
@@ -76,32 +89,66 @@ router.get('/home', async (req, res) => {
     if (first.title && recs.length >= 5) because = { title: first.title.title, media: first.media, id: first.tmdb_id, items: recs.slice(0, 16) };
   }
 
+  // Sur ses plateformes : ce qui est inclus dans ses abonnements, classé selon ses goûts.
+  let onMine = [];
+  if (services.length) {
+    const base = { with_watch_providers: services.join('|'), watch_region: region, with_watch_monetization_types: 'flatrate|free|ads', 'vote_count.gte': 150, sort_by: 'popularity.desc' };
+    const lists = await Promise.allSettled([discover('movie', { ...base, ...safe }, language, 2), limited ? Promise.resolve([]) : discover('tv', base, language, 2)]);
+    onMine = lists
+      .flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
+      .filter((c) => fresh(c) && c.poster)
+      .map((c) => ({ c, s: (bayes(c) - 6.6) * 0.8 + tasteScore(c, profile) * 2.5 + Math.log10(Math.max(1, c.popularity)) * 0.3 }))
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 20)
+      .map((x) => x.c);
+  }
+
+  // Bientôt : prochaines sorties du pays, celles qui collent au profil d'abord.
+  const soon = (await upcoming(region, language).catch(() => []))
+    .filter((c) => hide(c) && c.poster && c.date)
+    .map((c) => ({ c, s: tasteScore(c, profile) * 3 + Math.log10(Math.max(1, c.popularity)) }))
+    .sort((a, b) => b.s - a.s)
+    .slice(0, 20)
+    .map((x) => ({ ...x.c, soon: x.c.date }))
+    .sort((a, b) => a.soon.localeCompare(b.soon));
+
+  if (forYou.length >= 4) rows.push({ id: 'for-you', title: 'Pour toi', hint: "D'après les titres que tu as aimés", items: forYou });
+  const watch = profile.lists.watchlist.filter((m) => m.title).map((m) => ({ ...m.title, media: m.media, id: m.tmdb_id }));
+  if (watch.length) rows.push({ id: 'watchlist', title: 'À voir', hint: 'Ta liste', items: watch.slice(0, 20) });
+  if (onMine.length >= 4) rows.push({ id: 'on-mine', title: 'Sur tes plateformes', hint: 'Inclus dans tes abonnements', items: onMine });
+  rows.push({ id: 'trending', title: limited ? 'Populaires en ce moment' : 'Tendances de la semaine', items: trend.slice(0, 20) });
+  if (because) rows.push({ id: 'because', title: `Parce que tu as aimé ${because.title}`, items: because.items });
+  if (soon.length >= 4) rows.push({ id: 'soon', title: 'Bientôt', hint: 'Les prochaines sorties, selon tes goûts', items: soon });
+
+  // Pépites : très bien notées mais peu vues, dans le genre favori.
+  const favGenre = [...profile.raw.genres].sort((a, b) => b[1] - a[1]).find(([, v]) => v > 0)?.[0];
+  const g = favGenre && GENRES[favGenre]?.movie?.[0];
+  const gems = await discover('movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 150, 'vote_count.lte': 1800, ...(g ? { with_genres: g } : {}), 'primary_release_date.gte': '1990-01-01', ...safe }, language).catch(() => []);
+  const gemList = gems.filter((c) => fresh(c) && c.poster);
+  if (gemList.length >= 5) rows.push({ id: 'gems', title: favGenre ? `Pépites méconnues : ${genreLabel(favGenre).toLowerCase()}` : 'Pépites méconnues', hint: 'Très bien notées, encore peu vues', items: gemList.slice(0, 20) });
+
+  const tvTop = limited
+    ? (await discover('tv', { with_genres: '10762|10751|16', sort_by: 'popularity.desc', 'vote_count.gte': 50 }, language).catch(() => [])).filter((c) => fresh(c) && c.poster)
+    : (await popular('tv', language).catch(() => [])).filter((c) => fresh(c) && c.poster);
+  if (tvTop.length >= 5) rows.push({ id: 'tv', title: 'Séries populaires', items: tvTop.slice(0, 20) });
+
+  // Compte limité en âge : chaque titre montré est vérifié sur sa fiche.
+  if (limited) {
+    for (const r of rows) r.items = await filterForAge(r.items, user);
+    forYou = await filterForAge(forYou, user);
+  }
+  const shown = rows.filter((r) => r.items.length);
+
   // À la une : le meilleur titre « pour toi », sinon la tendance du moment, avec sa fiche (logo, bande-annonce).
-  const heroPick = [...forYou, ...trend.filter(fresh)].find((c) => c.backdrop);
+  const heroPick = withHero && [...forYou, ...(shown.find((r) => r.id === 'trending')?.items || [])].find((c) => c.backdrop && fresh(c));
   let hero = null;
   if (heroPick) {
     const d = await getDetails(heroPick.media, heroPick.id, { language, region }).catch(() => null);
     if (d) hero = { ...pickHero(d), ref: ref(d), mark: markOf(marks.get(ref(d))), reason: forYou.includes(heroPick) ? 'forYou' : 'trending' };
   }
 
-  if (forYou.length >= 4) rows.push({ id: 'for-you', title: 'Pour toi', hint: "D'après les titres que tu as aimés", items: forYou });
-  const watch = profile.lists.watchlist.filter((m) => m.title).map((m) => ({ ...m.title, media: m.media, id: m.tmdb_id }));
-  if (watch.length) rows.push({ id: 'watchlist', title: 'À voir', hint: 'Ta liste', items: watch.slice(0, 20) });
-  rows.push({ id: 'trending', title: 'Tendances de la semaine', items: trend.slice(0, 20) });
-  if (because) rows.push({ id: 'because', title: `Parce que tu as aimé ${because.title}`, items: because.items });
-
-  // Pépites : très bien notées mais peu vues, dans le genre favori.
-  const favGenre = [...profile.raw.genres].sort((a, b) => b[1] - a[1]).find(([, v]) => v > 0)?.[0];
-  const g = favGenre && GENRES[favGenre]?.movie?.[0];
-  const gems = await discover('movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 150, 'vote_count.lte': 1800, ...(g ? { with_genres: g } : {}), 'primary_release_date.gte': '1990-01-01' }, language).catch(() => []);
-  const gemList = gems.filter((c) => fresh(c) && c.poster);
-  if (gemList.length >= 5) rows.push({ id: 'gems', title: favGenre ? `Pépites méconnues : ${genreLabel(favGenre).toLowerCase()}` : 'Pépites méconnues', hint: 'Très bien notées, encore peu vues', items: gemList.slice(0, 20) });
-
-  const tvTop = (await popular('tv', language).catch(() => [])).filter((c) => fresh(c) && c.poster);
-  if (tvTop.length >= 5) rows.push({ id: 'tv', title: 'Séries populaires', items: tvTop.slice(0, 20) });
-
-  res.json({ hero, rows: rows.map((r) => ({ ...r, items: withMarks(r.items, marks) })), profile: { rated: profile.rated } });
-});
+  return { hero, rows: shown.map((r) => ({ ...r, items: withMarks(r.items, marks) })), profile: { rated: profile.rated } };
+}
 
 function pickHero(d) {
   return {
@@ -130,28 +177,54 @@ router.get('/title/:media/:id', async (req, res) => {
   const media = parseMedia(req.params.media);
   const id = parseId(req.params.id);
   const d = await getDetails(media, id, ctx(req.user));
+  if (isLimited(req.user) && !ageAllowed(d, req.user.max_age)) throw new HttpError(403, "Ce titre n'est pas accessible avec ce compte (contrôle parental).");
   const marks = marksMap(req.user.id);
   const profile = buildProfile(req.user.id);
+  const services = new Set(userProviders(req.user));
+  // Saga : les autres volets, dans l'ordre, avec ce que la personne en a vu.
+  let saga = null;
+  if (d.collection) {
+    const c = await collection(d.collection.id, ctx(req.user).language).catch(() => null);
+    if (c && c.parts.length > 1) saga = { name: c.name || d.collection.name, parts: withMarks(await filterForAge(c.parts.filter((p) => p.poster || p.id === d.id), req.user), marks) };
+  }
+  const lists = q.all(
+    `SELECT l.uuid, l.name, EXISTS (SELECT 1 FROM list_items i WHERE i.list_id = l.id AND i.media = ? AND i.tmdb_id = ?) AS has
+     FROM lists l WHERE l.user_id = ? ORDER BY l.updated_at DESC`,
+    media,
+    id,
+    req.user.id
+  );
+  const { streamIds, ...rest } = d;
   res.json({
-    ...d,
+    ...rest,
     trailer: d.trailer?.key || null,
     ref: ref(d),
     mark: markOf(marks.get(ref(d))),
     affinity: profile.rated >= 3 ? Math.round(tasteScore(d, profile) * 100) : null,
-    recommendations: withMarks(d.recommendations.filter((c) => !profile.disliked.has(ref(c))), marks),
+    onMine: (streamIds || []).filter((x) => services.has(x)),
+    saga,
+    lists: lists.map((l) => ({ id: l.uuid, name: l.name, has: !!l.has })),
+    recommendations: withMarks(await filterForAge(d.recommendations.filter((c) => !profile.disliked.has(ref(c))), req.user), marks),
   });
 });
 
 router.get('/person/:id', async (req, res) => {
   const p = await person(parseId(req.params.id), ctx(req.user).language);
-  res.json({ ...p, works: withMarks(p.works, marksMap(req.user.id)) });
+  res.json({ ...p, works: withMarks(await filterForAge(p.works, req.user), marksMap(req.user.id)) });
+});
+
+// Plateformes du pays de la personne (pour les choisir dans les réglages).
+router.get('/providers', async (req, res) => {
+  const list = await watchProviders(ctx(req.user).region, ctx(req.user).language);
+  const mine = new Set(userProviders(req.user));
+  res.json({ region: ctx(req.user).region, providers: list.slice(0, 80).map((p) => ({ ...p, mine: mine.has(p.id) })) });
 });
 
 router.get('/quick', async (req, res) => {
   rateLimit(`quick:${req.user.id}`, 120, 60_000, 'Doucement : trop de recherches en une minute.');
   const query = cleanText(req.query.q, 100);
   if (query.length < 2) return res.json({ results: [] });
-  const results = await quickSearch(query, ctx(req.user).language);
+  const results = await filterForAge(await quickSearch(query, ctx(req.user).language), req.user);
   const marks = marksMap(req.user.id);
   res.json({ results: results.map((r) => (r.media === 'person' ? r : { ...r, ref: ref(r), mark: markOf(marks.get(ref(r))) })) });
 });
@@ -161,53 +234,9 @@ router.get('/quick', async (req, res) => {
 router.put('/marks/:media/:id', async (req, res) => {
   const media = parseMedia(req.params.media);
   const id = parseId(req.params.id);
-  res.json({ mark: await writeMark(req.user, media, id, req.body) });
+  const { rating, seen, watchlist, hidden } = req.body;
+  res.json({ mark: await writeMark(req.user, media, id, { rating, seen, watchlist, hidden }) });
 });
-
-/** Applique un avis (rating, seen, watchlist, hidden) et renvoie la marque résultante. */
-async function writeMark(user, media, id, b) {
-  const cur = q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id) || { seen: 0, rating: null, watchlist: 0, hidden: 0 };
-  const next = { ...cur };
-  if (b.rating !== undefined) {
-    if (![2, 1, -1, null].includes(b.rating)) throw new HttpError(400, 'Avis invalide.');
-    next.rating = b.rating;
-    // Donner son avis, c'est l'avoir vu : le titre quitte la liste « à voir ».
-    if (b.rating !== null) Object.assign(next, { seen: 1, watchlist: 0, hidden: 0 });
-  }
-  if (b.seen !== undefined) {
-    next.seen = b.seen ? 1 : 0;
-    if (next.seen) next.watchlist = 0;
-    else next.rating = null;
-  }
-  if (b.watchlist !== undefined) {
-    next.watchlist = b.watchlist ? 1 : 0;
-    if (next.watchlist) next.hidden = 0;
-  }
-  if (b.hidden !== undefined) {
-    next.hidden = b.hidden ? 1 : 0;
-    if (next.hidden) next.watchlist = 0;
-  }
-  // La fiche résumée sert au profil de goût : on s'assure qu'elle est en base.
-  if (!q.one('SELECT 1 FROM titles WHERE media = ? AND tmdb_id = ?', media, id)) await getDetails(media, id, ctx(user));
-  if (!next.seen && next.rating == null && !next.watchlist && !next.hidden) {
-    q.run('DELETE FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id);
-  } else {
-    q.run(
-      `INSERT INTO marks (user_id, media, tmdb_id, seen, rating, watchlist, hidden, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, media, tmdb_id) DO UPDATE SET seen = excluded.seen, rating = excluded.rating, watchlist = excluded.watchlist,
-       hidden = excluded.hidden, updated_at = excluded.updated_at`,
-      user.id,
-      media,
-      id,
-      next.seen,
-      next.rating,
-      next.watchlist,
-      next.hidden,
-      now()
-    );
-  }
-  return markOf(q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id));
-}
 
 // ---------------------------------------------------------------- premiers pas : « qu'as-tu aimé ? »
 
@@ -252,7 +281,7 @@ router.get('/welcome', async (req, res) => {
     take(movies);
     take(shows);
   }
-  res.json({ items: out, more: page < 8 });
+  res.json({ items: await filterForAge(out, req.user), more: page < 8 });
 });
 
 const tmdbList = (fn) => fn().catch(() => []);
@@ -278,6 +307,11 @@ const LISTS = {
   disliked: '(m.rating = -1 OR m.hidden = 1)',
 };
 
+const itemOfRow = (r) => {
+  const t = jsonParse(r.data, {});
+  return { ...t, media: r.media, id: r.tmdb_id, ref: `${r.media === 'tv' ? 't' : 'm'}${r.tmdb_id}`, mark: markOf(r.seen === undefined ? null : r), markedAt: r.updated_at || r.added_at };
+};
+
 router.get('/library', (req, res) => {
   const list = Object.hasOwn(LISTS, req.query.list) ? req.query.list : 'watchlist';
   const rows = q.all(
@@ -286,14 +320,34 @@ router.get('/library', (req, res) => {
     req.user.id
   );
   const counts = Object.fromEntries(Object.entries(LISTS).map(([k, w]) => [k, q.one(`SELECT COUNT(*) AS n FROM marks m WHERE m.user_id = ? AND ${w}`, req.user.id).n]));
-  res.json({
-    list,
-    counts,
-    items: rows.map((r) => {
-      const t = jsonParse(r.data, {});
-      return { ...t, media: r.media, id: r.tmdb_id, ref: `${r.media === 'tv' ? 't' : 'm'}${r.tmdb_id}`, mark: markOf(r), markedAt: r.updated_at };
-    }),
+  res.json({ list, counts, items: rows.map(itemOfRow) });
+});
+
+/**
+ * Où regarder les titres d'une liste, parmi les plateformes de la personne (pour trier et filtrer).
+ * À part, car il faut la fiche de chaque titre : la liste s'affiche d'abord, la disponibilité ensuite.
+ */
+router.get('/library/availability', async (req, res) => {
+  const services = new Set(userProviders(req.user));
+  if (!services.size) return res.json({ services: {} });
+  const key = String(req.query.list || 'watchlist');
+  let rows;
+  if (key.startsWith('l:')) {
+    const l = q.one('SELECT id FROM lists WHERE uuid = ? AND user_id = ?', key.slice(2), req.user.id);
+    if (!l) throw new HttpError(404, 'Liste introuvable.');
+    rows = q.all('SELECT media, tmdb_id FROM list_items WHERE list_id = ? ORDER BY added_at DESC LIMIT 200', l.id);
+  } else {
+    const where = Object.hasOwn(LISTS, key) ? LISTS[key] : LISTS.watchlist;
+    rows = q.all(`SELECT m.media, m.tmdb_id FROM marks m WHERE m.user_id = ? AND ${where} ORDER BY m.updated_at DESC LIMIT 200`, req.user.id);
+  }
+  const details = await pool(rows, 8, (r) => getDetails(r.media, r.tmdb_id, ctx(req.user)));
+  const out = {};
+  details.forEach((d, i) => {
+    if (!d || d instanceof Error) return;
+    const on = (d.streamIds || []).filter((x) => services.has(x));
+    if (on.length) out[`${rows[i].media === 'tv' ? 't' : 'm'}${rows[i].tmdb_id}`] = on;
   });
+  res.json({ services: out });
 });
 
 router.get('/taste', (req, res) => {
@@ -333,6 +387,6 @@ router.get('/calibrate', async (req, res) => {
     out.push({ ...c, ref: ref(c) });
     if (out.length >= 24) break;
   }
-  res.json({ items: out });
+  res.json({ items: await filterForAge(out, req.user) });
 });
 

@@ -47,13 +47,28 @@ router.get('/', (req, res) => {
      FROM searches s WHERE s.user_id = ? ORDER BY s.created_at DESC, s.id DESC LIMIT 60`,
     req.user.id
   );
+  const marks = new Map(q.all('SELECT media, tmdb_id, seen, rating FROM marks WHERE user_id = ?', req.user.id).map((m) => [`${m.media === 'tv' ? 't' : 'm'}${m.tmdb_id}`, m]));
   res.json({
     searches: rows.map((r) => {
       const items = JSON.parse(r.results || '{}').items || [];
-      return { id: r.uuid, prompt: r.prompt, createdAt: r.created_at, count: items.length, posters: items.slice(0, 4).map((i) => i.poster).filter(Boolean) };
+      return { id: r.uuid, prompt: r.prompt, createdAt: r.created_at, count: items.length, posters: items.slice(0, 4).map((i) => i.poster).filter(Boolean), feedback: feedbackOf(items, marks) };
     }),
   });
 });
+
+/** Ce que la personne a pensé des titres proposés, une fois vus : la recherche avait-elle vu juste ? */
+export function feedbackOf(items, marks) {
+  const f = { seen: 0, loved: 0, liked: 0, disliked: 0 };
+  for (const it of items) {
+    const m = marks.get(it.ref);
+    if (!m || !(m.seen || m.rating !== null)) continue;
+    f.seen++;
+    if (m.rating === 2) f.loved++;
+    else if (m.rating === 1) f.liked++;
+    else if (m.rating === -1) f.disliked++;
+  }
+  return f;
+}
 
 router.get('/:id', (req, res) => {
   const row = q.one('SELECT * FROM searches WHERE uuid = ? AND user_id = ?', String(req.params.id), req.user.id);
@@ -63,10 +78,12 @@ router.get('/:id', (req, res) => {
 
 router.delete('/:id', (req, res) => {
   q.run('DELETE FROM searches WHERE uuid = ? AND user_id = ?', String(req.params.id), req.user.id);
+  q.run("DELETE FROM shares WHERE user_id = ? AND kind = 'search' AND target = ?", req.user.id, String(req.params.id));
   res.json({ ok: true });
 });
 
 router.delete('/', (req, res) => {
   q.run('DELETE FROM searches WHERE user_id = ?', req.user.id);
+  q.run("DELETE FROM shares WHERE user_id = ? AND kind = 'search'", req.user.id);
   res.json({ ok: true });
 });

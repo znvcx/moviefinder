@@ -9,6 +9,9 @@ import { router as catalogRoutes } from './routes/catalog.js';
 import { router as searchRoutes } from './routes/search.js';
 import { router as meRoutes } from './routes/me.js';
 import { router as adminRoutes } from './routes/admin.js';
+import { router as listRoutes } from './routes/lists.js';
+import { router as shareRoutes, publicRouter as sharedRoutes } from './routes/shares.js';
+import { router as stremioRoutes } from './routes/stremio.js';
 import { getSetting, tmdbStatus } from './services/settings.js';
 import { trending } from './tmdb/api.js';
 
@@ -23,6 +26,8 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Frame-Options': 'DENY',
   'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-Permitted-Cross-Domain-Policies': 'none',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   'Content-Security-Policy': [
     "default-src 'self'",
@@ -47,7 +52,10 @@ app.use((req, res, next) => {
 });
 
 const api = express.Router();
-api.use(express.json({ limit: '64kb' }));
+// L'import d'un historique envoie des fichiers entiers : lui seul a droit à un corps plus gros.
+const jsonSmall = express.json({ limit: '64kb' });
+const jsonLarge = express.json({ limit: '12mb' });
+api.use((req, res, next) => (req.path === '/me/import' ? jsonLarge : jsonSmall)(req, res, next));
 api.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
@@ -78,9 +86,13 @@ api.get('/wall', async (_req, res) => {
 });
 
 api.use('/auth', authRoutes);
+// Pages partagées : lisibles sans compte.
+api.use('/shared', sharedRoutes);
 api.use(requireAuth);
 api.use('/search', searchRoutes);
 api.use('/me', meRoutes);
+api.use('/lists', listRoutes);
+api.use('/shares', shareRoutes);
 api.use('/admin', requireAdmin, adminRoutes);
 api.use('/', catalogRoutes);
 api.use((_req, _res, next) => next(Object.assign(new Error('Route inconnue.'), { status: 404 })));
@@ -95,6 +107,8 @@ api.use((err, _req, res, _next) => {
   res.status(status).json({ error: status >= 500 && !err.status ? 'Erreur interne du serveur.' : BODY_ERRORS[err.type] || err.message });
 });
 app.use('/api', api);
+// Addon Stremio : lu par l'application Stremio, sans session (jeton secret dans l'adresse).
+app.use('/stremio', stremioRoutes);
 
 // Polices auto-hébergées (aucune requête vers un service tiers).
 const FONTS = {
@@ -131,14 +145,16 @@ const server = app.listen(config.port, config.host, () => {
 });
 
 let stopping = false;
-function shutdown(signal) {
+function shutdown(signal, code = 0) {
   if (stopping) return;
   stopping = true;
   console.log(`[serveur] ${signal} reçu : arrêt.`);
   server.close();
   setTimeout(() => {
     db.close();
-    process.exit(0);
+    process.exit(code);
   }, 500).unref();
 }
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => shutdown(signal));
+// Restauration d'une sauvegarde : arrêt avec un code non nul, pour que le superviseur (systemd) relance le service.
+process.on('mf:restart', () => shutdown('restauration', 75));

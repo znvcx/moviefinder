@@ -108,3 +108,41 @@ CREATE TABLE IF NOT EXISTS cache (
   value       TEXT NOT NULL,
   expires_at  INTEGER NOT NULL
 );
+
+-- Listes personnelles (« Pour Noël », « Avec les enfants »…).
+CREATE TABLE IF NOT EXISTS lists (
+  id          INTEGER PRIMARY KEY,
+  uuid        TEXT NOT NULL UNIQUE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS lists_user ON lists (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS list_items (
+  list_id   INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+  media     TEXT NOT NULL,
+  tmdb_id   INTEGER NOT NULL,
+  added_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (list_id, media, tmdb_id)
+);
+
+-- Liens de partage en lecture seule : une recherche, une liste ou une fiche, lisibles sans compte.
+-- target : uuid de la recherche ou de la liste, ou réf. du titre (m123, t456).
+CREATE TABLE IF NOT EXISTS shares (
+  token       TEXT PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('search', 'list', 'title')),
+  target      TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, kind, target)
+);
+
+-- Liens de réinitialisation du mot de passe, créés par un administrateur (haché, usage unique).
+CREATE TABLE IF NOT EXISTS reset_tokens (
+  token_hash  TEXT PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at  TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);

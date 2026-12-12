@@ -1,12 +1,18 @@
 import { Router } from 'express';
-import { q } from '../db/index.js';
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { q, db } from '../db/index.js';
 import { HttpError, cleanText, clamp } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
+import { verifyPassword } from '../lib/crypto.js';
 import { allSettings, setSetting, setTmdbKey, tmdbStatus } from '../services/settings.js';
 import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, instanceSpendThisMonth } from '../services/engines.js';
 import { testKey } from '../tmdb/client.js';
 import { config } from '../config.js';
-import { validRegion, validLanguage } from './auth.js';
+import { validRegion, validLanguage, createResetToken } from './auth.js';
+import { AGE_CHOICES } from '../tmdb/certs.js';
 
 export const router = Router();
 
@@ -30,7 +36,7 @@ router.get('/', (_req, res) => {
       month: { ...usage, spend: instanceSpendThisMonth() },
       daily,
     },
-    env: { setupCode: !!config.setupCode, tmdbFromEnv: !!config.tmdbKey, allowPrivateUrls: config.allowPrivateUrls },
+    env: { setupCode: !!config.setupCode, tmdbFromEnv: !!config.tmdbKey, allowPrivateUrls: config.allowPrivateUrls, sso: !!config.sso.header },
   });
 });
 
@@ -114,6 +120,8 @@ router.get('/users', (req, res) => {
       searches: u.searches,
       marks: u.marks,
       today: u.today,
+      maxAge: u.max_age ?? null,
+      sso: u.sso_user || null,
       self: u.id === req.user.id,
     })),
   });
@@ -130,13 +138,136 @@ router.patch('/users/:id', (req, res) => {
   const u = target(req);
   if (req.body.role !== undefined) {
     if (!['user', 'admin'].includes(req.body.role)) throw new HttpError(400, 'Rôle invalide.');
-    q.run('UPDATE users SET role = ? WHERE id = ?', req.body.role, u.id);
+    // Un administrateur n'a pas de contrôle parental.
+    q.run('UPDATE users SET role = ?, max_age = CASE WHEN ? = \'admin\' THEN NULL ELSE max_age END WHERE id = ?', req.body.role, req.body.role, u.id);
+    console.log(`[admin] ${req.user.email} : ${u.email} devient ${req.body.role === 'admin' ? 'administrateur' : 'membre'}.`);
   }
   if (req.body.disabled !== undefined) {
     q.run('UPDATE users SET disabled = ? WHERE id = ?', req.body.disabled ? 1 : 0, u.id);
     if (req.body.disabled) q.run('DELETE FROM sessions WHERE user_id = ?', u.id);
+    console.log(`[admin] ${req.user.email} : ${u.email} ${req.body.disabled ? 'suspendu' : 'réactivé'}.`);
+  }
+  if (req.body.maxAge !== undefined) {
+    const age = req.body.maxAge === null ? null : Number(req.body.maxAge);
+    if (age !== null && !AGE_CHOICES.includes(age)) throw new HttpError(400, 'Âge invalide.');
+    if (age !== null && u.role === 'admin') throw new HttpError(400, "Un administrateur ne peut pas avoir de contrôle parental : retire-lui d'abord ce rôle.");
+    q.run('UPDATE users SET max_age = ? WHERE id = ?', age, u.id);
   }
   res.json({ ok: true });
+});
+
+// Mot de passe oublié : un lien à transmettre soi-même à la personne (pas d'envoi d'e-mail pour l'instant).
+router.post('/users/:id/reset-link', (req, res) => {
+  const u = target(req);
+  if (u.disabled) throw new HttpError(400, "Ce compte est suspendu : réactive-le d'abord.");
+  console.log(`[admin] ${req.user.email} crée un lien de mot de passe pour ${u.email}.`);
+  res.json(createResetToken(u.id));
+});
+
+// ---------------------------------------------------------------- consommation IA
+
+const MONTH_RE = /^\d{4}-\d{2}$/;
+
+router.get('/usage', (req, res) => {
+  const months = q.all(
+    `SELECT strftime('%Y-%m', created_at) AS month, COUNT(*) AS calls, COALESCE(SUM(cost), 0) AS cost, COALESCE(SUM(input), 0) AS input, COALESCE(SUM(output), 0) AS output
+     FROM usage WHERE instance_ai = 1 AND created_at >= date('now', 'start of month', '-11 months') GROUP BY month ORDER BY month`
+  );
+  const searches = new Map(
+    q.all(`SELECT strftime('%Y-%m', created_at) AS month, COUNT(*) AS n FROM searches WHERE created_at >= date('now', 'start of month', '-11 months') GROUP BY month`).map((r) => [r.month, r.n])
+  );
+  // Les douze derniers mois, y compris ceux sans aucun appel.
+  const all = [];
+  const d = new Date();
+  d.setUTCDate(1);
+  for (let i = 11; i >= 0; i--) {
+    const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)).toISOString().slice(0, 7);
+    const row = months.find((x) => x.month === m) || { month: m, calls: 0, cost: 0, input: 0, output: 0 };
+    all.push({ ...row, searches: searches.get(m) || 0 });
+  }
+  const month = MONTH_RE.test(String(req.query.month || '')) ? String(req.query.month) : all.at(-1).month;
+  const people = q.all(
+    `SELECT u.uuid, u.name, u.email,
+            (SELECT COUNT(*) FROM searches s WHERE s.user_id = u.id AND strftime('%Y-%m', s.created_at) = ?) AS searches,
+            (SELECT COUNT(*) FROM searches s WHERE s.user_id = u.id AND s.instance_ai = 1 AND strftime('%Y-%m', s.created_at) = ?) AS aiSearches,
+            (SELECT COUNT(*) FROM usage g WHERE g.user_id = u.id AND g.instance_ai = 1 AND strftime('%Y-%m', g.created_at) = ?) AS calls,
+            (SELECT COALESCE(SUM(cost), 0) FROM usage g WHERE g.user_id = u.id AND g.instance_ai = 1 AND strftime('%Y-%m', g.created_at) = ?) AS cost
+     FROM users u`,
+    month,
+    month,
+    month,
+    month
+  )
+    .filter((p) => p.searches || p.calls)
+    .sort((a, b) => b.cost - a.cost || b.searches - a.searches)
+    .map((p) => ({ id: p.uuid, name: p.name, email: p.email, searches: p.searches, aiSearches: p.aiSearches, calls: p.calls, cost: p.cost }));
+  res.json({ months: all, month, people });
+});
+
+// ---------------------------------------------------------------- sauvegarde et restauration
+
+/** Copie cohérente de la base, à télécharger. Le secret de chiffrement n'y est pas : les clés y restent chiffrées. */
+/**
+ * Sauvegarde et restauration touchent tous les comptes : le mot de passe de l'administrateur est redemandé
+ * (une session volée ne suffit pas). Un administrateur venu du portail sans mot de passe n'a rien à saisir.
+ */
+function confirmAdmin(req, password) {
+  rateLimit(`confirm:${req.user.id}`, 10, 15 * 60_000, 'Trop de mots de passe incorrects. Réessaie dans quelques minutes.');
+  if (req.user.password_hash && !verifyPassword(String(password || ''), req.user.password_hash)) throw new HttpError(403, 'Mot de passe incorrect.');
+}
+
+router.post('/backup', (req, res) => {
+  rateLimit(`backup:${req.user.id}`, 10);
+  confirmAdmin(req, req.body.password);
+  const file = path.join(config.dataDir, `backup-${process.pid}-${Date.now()}.db`);
+  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  fs.chmodSync(file, 0o600);
+  console.log(`[base] Sauvegarde téléchargée par ${req.user.email}.`);
+  const name = `moviefinder-${new Date().toISOString().slice(0, 10)}.db`;
+  res.download(file, name, { headers: { 'Cache-Control': 'no-store' } }, () => fs.rm(file, { force: true }, () => {}));
+});
+
+/**
+ * Restaure une sauvegarde : la base reçue est vérifiée, mise de côté, puis le service redémarre pour la charger.
+ * Sous YunoHost (systemd), le redémarrage est automatique ; ailleurs, il faut relancer l'application.
+ */
+router.post('/restore', express.raw({ type: 'application/octet-stream', limit: '256mb' }), (req, res) => {
+  rateLimit(`restore:${req.user.id}`, 5, 3600_000);
+  let pw = '';
+  try {
+    pw = decodeURIComponent(String(req.headers['x-mf-password'] || ''));
+  } catch {}
+  confirmAdmin(req, pw);
+  const body = req.body;
+  if (!Buffer.isBuffer(body) || body.length < 512 || body.subarray(0, 16).toString('latin1') !== 'SQLite format 3\u0000') {
+    throw new HttpError(400, "Ce fichier n'est pas une sauvegarde de MovieFinder (base SQLite attendue).");
+  }
+  const upload = path.join(config.dataDir, 'restore-upload.db');
+  fs.writeFileSync(upload, body, { mode: 0o600 });
+  let check;
+  try {
+    const t = new DatabaseSync(upload, { readOnly: true });
+    try {
+      const tables = new Set(t.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
+      if (!['users', 'marks', 'settings', 'searches'].every((x) => tables.has(x))) throw new Error('tables');
+      if (t.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('integrity');
+      check = { users: t.prepare('SELECT COUNT(*) AS n FROM users').get().n, admins: t.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get().n };
+    } finally {
+      t.close();
+    }
+  } catch {
+    fs.rmSync(upload, { force: true });
+    throw new HttpError(400, "Ce fichier n'est pas une sauvegarde de MovieFinder valide, ou il est abîmé.");
+  }
+  if (!check.admins) {
+    fs.rmSync(upload, { force: true });
+    throw new HttpError(400, "Cette sauvegarde n'a aucun administrateur actif : personne ne pourrait plus gérer l'instance.");
+  }
+  fs.renameSync(upload, path.join(config.dataDir, 'restore-pending.db'));
+  console.log(`[base] Restauration demandée par ${req.user.email} : redémarrage.`);
+  res.json({ ok: true, users: check.users });
+  // Code de sortie non nul : systemd (Restart=on-failure) relance le service, qui charge la sauvegarde au démarrage.
+  res.on('finish', () => setTimeout(() => process.emit('mf:restart'), 300));
 });
 
 router.delete('/users/:id', (req, res) => {
