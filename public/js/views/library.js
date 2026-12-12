@@ -20,6 +20,9 @@ export async function render(el, tab = 'watchlist') {
     <div class="lib" aria-busy="true"></div>
   </div>`;
   const box = $('.lib', el);
+  // Sur petit écran, l'onglet choisi peut être hors champ : on le ramène dans la vue.
+  const cur = $('.tabs [aria-current]', el);
+  if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - 16;
   if (tab === 'gouts') return taste(box);
 
   const data = await api.get(`/library?list=${tab}`);

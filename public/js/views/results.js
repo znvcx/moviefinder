@@ -126,10 +126,12 @@ function pick(it, i) {
     ${feature ? `<div class="pick-art" aria-hidden="true" style="background-image:url('${img(it.backdrop, 'w1280')}')"></div>` : ''}
     <a class="pick-poster" href="${titleHref(it)}" data-poster tabindex="-1" aria-hidden="true">${it.poster ? `<img src="${img(it.poster, feature ? 'w500' : 'w342')}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}">` : ''}</a>
     <div class="pick-body">
-      ${it.hook ? `<p class="pick-hook">${esc(it.hook)}</p>` : ''}
-      <h2 class="pick-title"><a href="${titleHref(it)}">${esc(it.title)}</a></h2>
-      ${it.originalTitle && it.originalTitle !== it.title ? `<p class="pick-original" lang="">${esc(it.originalTitle)}</p>` : ''}
-      <p class="meta">${metaOf(it).map((m) => `<span>${esc(m)}</span>`).join('')}</p>
+      <div class="pick-head">
+        ${it.hook ? `<p class="pick-hook">${esc(it.hook)}</p>` : ''}
+        <h2 class="pick-title"><a href="${titleHref(it)}">${esc(it.title)}</a></h2>
+        ${it.originalTitle && it.originalTitle !== it.title ? `<p class="pick-original" lang="">${esc(it.originalTitle)}</p>` : ''}
+        <p class="meta">${metaOf(it).map((m) => `<span>${esc(m)}</span>`).join('')}</p>
+      </div>
       ${it.pitch ? `<p class="pick-pitch">${esc(it.pitch)}</p>` : ''}
       ${credits ? `<p class="pick-credits">${esc(credits)}</p>` : ''}
       <div class="pick-foot">

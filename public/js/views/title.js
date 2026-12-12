@@ -24,6 +24,39 @@ export function close() {
   lastFocus?.focus?.({ preventScroll: true });
 }
 
+// Au doigt : tirer la fiche vers le bas, depuis le haut de la page, la ferme.
+function pullToClose(panel) {
+  const body = $('.sheet-body', panel);
+  let y0 = null;
+  let x0 = 0;
+  let dy = 0;
+  panel.addEventListener('touchstart', (e) => {
+    y0 = body.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+    x0 = e.touches[0].clientX;
+    dy = 0;
+  }, { passive: true });
+  panel.addEventListener('touchmove', (e) => {
+    if (y0 === null) return;
+    const t = e.touches[0];
+    dy = t.clientY - y0;
+    if (dy <= 0 || Math.abs(t.clientX - x0) > dy) {
+      if (dy < 0 || Math.abs(t.clientX - x0) > 12) y0 = null;
+      panel.style.transform = '';
+      dy = 0;
+      return;
+    }
+    panel.style.transition = 'none';
+    panel.style.transform = `translateY(${Math.round(dy * 0.55)}px)`;
+  }, { passive: true });
+  panel.addEventListener('touchend', () => {
+    panel.style.transition = '';
+    panel.style.transform = '';
+    if (y0 !== null && dy > 120) leave();
+    y0 = null;
+    dy = 0;
+  });
+}
+
 function leave() {
   if (canBack) history.back();
   else go('#/');
@@ -43,6 +76,7 @@ export async function open(sheet, media, id, { canGoBack = false } = {}) {
     </div>`;
   requestAnimationFrame(() => sheet.classList.add('open'));
   $('.sheet-close', sheet).addEventListener('click', leave);
+  pullToClose($('.sheet', sheet));
   sheet.onkeydown = (e) => {
     if (e.key === 'Escape' && !document.querySelector('dialog[open]')) leave();
   };
@@ -89,10 +123,12 @@ function paint(sheet, d) {
       <div class="hero-inner">
         <div class="hero-poster">${d.poster ? `<img src="${img(d.poster, 'w500')}" alt="Affiche de ${esc(d.title)}">` : ''}</div>
         <div class="hero-text">
+          <div class="hero-head">
           ${d.logo ? `<h1 class="hero-logo"><img src="${img(d.logo, 'w500')}" alt="${esc(d.title)}"></h1>` : `<h1 class="hero-title">${esc(d.title)}</h1>`}
           ${d.originalTitle && d.originalTitle !== d.title ? `<p class="hero-original">${esc(d.originalTitle)}</p>` : ''}
           <p class="meta">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>
           <p class="hero-genres">${d.genres.map((g) => `<span class="chip chip-static">${esc(genre(g))}</span>`).join('')}</p>
+          </div>
           ${d.tagline ? `<p class="hero-tagline">${esc(d.tagline)}</p>` : ''}
           <div class="hero-actions">
             ${d.trailer ? `<button type="button" class="btn btn-lamp" data-trailer>${icon('play')}<span>Bande-annonce</span></button>` : ''}
