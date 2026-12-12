@@ -1,0 +1,222 @@
+// Recherche complète : comprendre → rassembler → vérifier → choisir. Chaque étape est annoncée (onEvent)
+// pour que l'interface montre l'avancement en direct.
+import { q, uuid } from '../db/index.js';
+import { jsonParse, pool, HttpError } from '../lib/util.js';
+import { intentSystem, intentPrompt, sanitizeIntent, heuristicIntent, intentChips } from './intent.js';
+import { gather } from './retrieve.js';
+import { preScore, fullScore, rejectReason, candidateLine, rankSystem, rankPrompt, sanitizePicks, basicPitch, basicMatch } from './rank.js';
+import { buildProfile, profileText, seenText } from './taste.js';
+import { getDetails } from '../tmdb/api.js';
+import { enginesFor, callChain } from '../services/engines.js';
+import { providerName } from '../llm/index.js';
+
+const DETAIL_BATCH = 36;
+const RANK_LIST = 30;
+
+function chainOf(parentId, userId) {
+  const chain = [];
+  let id = parentId;
+  while (id && chain.length < 6) {
+    const row = q.one('SELECT * FROM searches WHERE id = ? AND user_id = ?', id, userId);
+    if (!row) break;
+    chain.unshift(row);
+    id = row.parent_id;
+  }
+  return chain;
+}
+
+const engineLabel = (ai) => (ai.row?.label ? ai.row.label : `${providerName(ai.provider)} · ${ai.model}`);
+
+/**
+ * mode : 'new' (nouvelle demande), 'refine' (affiner la précédente avec un message), 'more' (autres idées, même plan).
+ */
+export async function runSearch({ user, prompt, media = 'any', parentUuid = null, mode = 'new', onEvent = () => {} }) {
+  const language = user.language || 'fr-FR';
+  const region = user.region || 'FR';
+  const profile = buildProfile(user.id, user.taste_note);
+  const parent = parentUuid ? q.one('SELECT * FROM searches WHERE uuid = ? AND user_id = ?', String(parentUuid), user.id) : null;
+  if (parentUuid && !parent) throw new HttpError(404, 'Recherche introuvable.');
+  const chain = parent ? chainOf(parent.id, user.id) : [];
+  const history = chain.map((r) => r.prompt);
+  const fullPrompt = [...history, mode === 'more' ? null : prompt].filter(Boolean).join('\nThen: ');
+  // Ce qui a déjà été montré dans ce fil n'est pas reproposé.
+  const exclude = new Set(chain.flatMap((r) => (jsonParse(r.results, {}).items || []).map((i) => i.ref)));
+
+  const engines = enginesFor(user);
+  let usedAI = false;
+  let engineUsed = null;
+  const notes = [];
+  if (engines.reason === 'quota') notes.push('quota');
+  if (engines.reason === 'budget') notes.push('budget');
+
+  // 1. Comprendre
+  onEvent({ type: 'step', step: 'understand' });
+  let intent;
+  if (mode === 'more' && parent) {
+    intent = sanitizeIntent(jsonParse(parent.intent, {}));
+    intent.candidates = [];
+  } else if (engines.chain.length) {
+    try {
+      const previous = parent ? jsonParse(parent.intent, null) : null;
+      const { data, engine } = await callChain(engines.chain, { userId: user.id, instance: engines.instance, kind: 'intent' }, {
+        system: intentSystem(language),
+        prompt: intentPrompt({ prompt, previous, profileText: profileText(profile), seenText: seenText(profile), mediaHint: media }),
+        maxTokens: 2200,
+        temperature: 0.4,
+      });
+      intent = sanitizeIntent(data, '');
+      if (!intent.summary) intent.summary = heuristicIntent(prompt, media).summary;
+      usedAI = true;
+      engineUsed = engine;
+    } catch (err) {
+      notes.push('ai_error');
+      onEvent({ type: 'warning', message: `L'IA n'a pas pu lire ta demande (${err.message}). Je continue avec l'analyse simple.` });
+    }
+  }
+  if (!intent) {
+    intent = heuristicIntent(parent && mode === 'refine' ? `${history.join(' ')} ${prompt}` : prompt, media);
+  }
+  if (media === 'movie' || media === 'tv') intent.media = media;
+  onEvent({ type: 'intent', intent: publicIntent(intent), chips: intentChips(intent) });
+
+  // 2. Rassembler
+  onEvent({ type: 'step', step: 'gather' });
+  let pings = 0;
+  const { reserve, ai, anchors } = await gather(intent, { language, onProgress: () => onEvent({ type: 'progress', step: 'gather', done: ++pings }) });
+  for (const a of anchors) exclude.add(`${a.media === 'tv' ? 't' : 'm'}${a.id}`);
+  onEvent({ type: 'gathered', count: reserve.size, aiProposed: ai.proposed, aiVerified: ai.verified });
+
+  // 3. Vérifier : fiches complètes des meilleurs candidats, contraintes dures appliquées sur données réelles.
+  onEvent({ type: 'step', step: 'verify' });
+  const ranked = [...reserve.values()]
+    .filter((c) => !exclude.has(c.ref) && !profile.disliked.has(c.ref) && (intent.includeSeen || !profile.seen.has(c.ref)))
+    .map((c) => ({ c, s: preScore(c, intent, profile) }))
+    .sort((a, b) => b.s - a.s);
+  const kept = [];
+  const rejected = {};
+  for (let start = 0; start < ranked.length && kept.length < RANK_LIST && start < DETAIL_BATCH * 2; start += DETAIL_BATCH) {
+    const batch = ranked.slice(start, start + DETAIL_BATCH);
+    const full = await pool(batch, 8, ({ c }) => getDetails(c.media, c.id, { language, region }));
+    full.forEach((d, i) => {
+      if (!d || d instanceof Error) return;
+      const merged = { ...d, ref: batch[i].c.ref, sources: batch[i].c.sources };
+      const why = rejectReason(merged, intent, profile, { exclude });
+      if (why) rejected[why] = (rejected[why] || 0) + 1;
+      else kept.push({ d: merged, s: fullScore(merged, intent, profile) });
+    });
+    onEvent({ type: 'progress', step: 'verify', done: Math.min(start + DETAIL_BATCH, ranked.length), total: Math.min(ranked.length, DETAIL_BATCH * 2) });
+  }
+  kept.sort((a, b) => b.s - a.s);
+  const shortlist = kept.slice(0, RANK_LIST);
+
+  // 4. Choisir
+  onEvent({ type: 'step', step: 'curate' });
+  let picks;
+  let intro = '';
+  let followups = [];
+  const byRef = new Map(shortlist.map((x) => [x.d.ref, x]));
+  if (shortlist.length && engines.chain.length && !notes.includes('ai_error')) {
+    try {
+      const { data, engine } = await callChain(engines.chain, { userId: user.id, instance: engines.instance, kind: 'rank' }, {
+        system: rankSystem(language),
+        prompt: rankPrompt({ prompt: fullPrompt || prompt, intent, profileText: profileText(profile), lines: shortlist.map((x) => candidateLine(x.d)) }),
+        maxTokens: 3000,
+        temperature: 0.5,
+      });
+      const clean = sanitizePicks(data, byRef);
+      if (clean.picks.length) {
+        picks = clean.picks.map((p) => ({ ...p, d: byRef.get(p.ref).d }));
+        intro = clean.intro;
+        followups = clean.followups;
+        usedAI = true;
+        engineUsed = engine;
+      }
+    } catch (err) {
+      notes.push('rank_error');
+      onEvent({ type: 'warning', message: `L'IA n'a pas pu trier les résultats (${err.message}). Classement calculé à la place.` });
+    }
+  }
+  if (!picks) {
+    const best = shortlist[0]?.s || 1;
+    picks = shortlist.slice(0, 12).map((x) => ({ ref: x.d.ref, score: basicMatch(x.s, best), hook: '', pitch: basicPitch(x.d, intent, profile), d: x.d }));
+    followups = defaultFollowups(intent);
+  }
+
+  const items = picks.map(({ d, score, hook, pitch }) => resultItem(d, { score, hook, pitch }));
+  const id = uuid();
+  q.run(
+    'INSERT INTO searches (uuid, user_id, parent_id, prompt, intent, results, engine, instance_ai) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    id,
+    user.id,
+    parent?.id ?? null,
+    mode === 'more' ? parent.prompt : prompt,
+    JSON.stringify(intent),
+    JSON.stringify({ items, intro, followups, notes, stats: { pool: reserve.size, checked: kept.length + Object.values(rejected).reduce((a, b) => a + b, 0), rejected, ai } }),
+    usedAI && engineUsed ? engineLabel(engineUsed) : null,
+    usedAI && engines.instance ? 1 : 0
+  );
+  return id;
+}
+
+function defaultFollowups(intent) {
+  const f = [];
+  if (intent.media !== 'tv') f.push('Seulement des séries');
+  if (intent.media !== 'movie') f.push('Seulement des films');
+  if (intent.popularity !== 'hidden') f.push('Moins connu');
+  if (!intent.yearFrom) f.push('Plus récent');
+  return f.slice(0, 4);
+}
+
+/** Ce qu'une carte de résultat garde : de quoi s'afficher sans rappeler TMDB. */
+function resultItem(d, extra) {
+  return {
+    ref: d.ref,
+    media: d.media,
+    id: d.id,
+    title: d.title,
+    originalTitle: d.originalTitle,
+    year: d.year,
+    lastYear: d.lastYear,
+    poster: d.poster,
+    backdrop: d.backdrop,
+    genres: d.genres,
+    countries: (d.countries || []).slice(0, 3),
+    vote: d.vote,
+    votes: d.votes,
+    runtime: d.runtime,
+    seasons: d.seasons,
+    directors: (d.directors || []).slice(0, 2).map((p) => p.name),
+    cast: (d.cast || []).slice(0, 3).map((p) => p.name),
+    overview: d.overview,
+    trailer: d.trailer?.key || null,
+    ...extra,
+  };
+}
+
+const publicIntent = ({ candidates, ...rest }) => rest;
+
+/** Recherche enregistrée, telle que l'interface la reçoit (avec les marques de la personne sur chaque titre). */
+export function publicSearch(row, userId) {
+  const results = jsonParse(row.results, {});
+  const intent = sanitizeIntent(jsonParse(row.intent, {}));
+  const chain = chainOf(row.id, userId);
+  const marks = new Map(
+    q.all('SELECT media, tmdb_id, seen, rating, watchlist, hidden FROM marks WHERE user_id = ?', userId).map((m) => [`${m.media === 'tv' ? 't' : 'm'}${m.tmdb_id}`, m])
+  );
+  return {
+    id: row.uuid,
+    prompt: row.prompt,
+    thread: chain.map((r) => ({ id: r.uuid, prompt: r.prompt })),
+    createdAt: row.created_at,
+    intent: publicIntent(intent),
+    chips: intentChips(intent),
+    intro: results.intro || '',
+    followups: results.followups || [],
+    notes: results.notes || [],
+    stats: results.stats || null,
+    engine: row.engine,
+    items: (results.items || []).map((it) => ({ ...it, mark: markOf(marks.get(it.ref)) })),
+  };
+}
+
+export const markOf = (m) => (m ? { seen: !!m.seen, rating: m.rating, watchlist: !!m.watchlist, hidden: !!m.hidden } : null);

@@ -1,0 +1,260 @@
+import { api } from './api.js';
+import { state, go } from './state.js';
+import { esc, icon, img, $, toastError, debounce, years, transition, wordmark } from './ui.js';
+import { bindMarks, ambient } from './components.js';
+import * as auth from './views/auth.js';
+import * as home from './views/home.js';
+import * as results from './views/results.js';
+import * as title from './views/title.js';
+import * as personView from './views/person.js';
+import * as library from './views/library.js';
+import * as historyView from './views/history.js';
+import * as calibrate from './views/calibrate.js';
+import * as settings from './views/settings.js';
+import * as admin from './views/admin.js';
+
+const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
+const routes = [
+  [/^#?\/?$/, home, 'home'],
+  [/^#\/r\/en-cours$/, results, 'home'],
+  [new RegExp(`^#/r/${UUID}$`, 'i'), results, 'home'],
+  [/^#\/p\/(\d+)$/, personView, ''],
+  [/^#\/liste(?:\/(\w+))?$/, library, 'liste'],
+  [/^#\/recherches$/, historyView, 'recherches'],
+  [/^#\/calibrer$/, calibrate, 'calibrer'],
+  [/^#\/reglages$/, settings, ''],
+  [/^#\/admin$/, admin, ''],
+];
+const TITLE_RE = /^#\/t\/(movie|tv)\/(\d+)$/;
+
+const app = document.getElementById('app');
+let cleanup = null;
+let currentKey = null;
+let inAppNav = 0;
+
+function shell() {
+  const me = state.me;
+  const initial = esc((me.user.name || '?').trim().charAt(0).toUpperCase());
+  app.innerHTML = `
+    <a class="skip" href="#view">Aller au contenu</a>
+    <header class="top">
+      <a class="brand" href="#/" aria-label="${esc(me.instance.name)}, accueil">${wordmark(me.instance.name)}</a>
+      <nav class="nav" aria-label="Navigation principale">
+        <a href="#/" data-nav="home">Chercher</a>
+        <a href="#/liste" data-nav="liste">Ma liste</a>
+        <a href="#/recherches" data-nav="recherches">Mes recherches</a>
+      </nav>
+      <div class="quick" role="search">
+        <label class="sr" for="quick">Aller directement à un titre ou une personne</label>
+        <span class="quick-icon">${icon('search')}</span>
+        <input id="quick" type="search" placeholder="Un titre, un acteur…" autocomplete="off" spellcheck="false" aria-controls="quick-list" aria-expanded="false">
+        <div class="quick-list" id="quick-list" role="listbox" hidden></div>
+      </div>
+      <div class="menu">
+        <button type="button" class="avatar" aria-haspopup="menu" aria-expanded="false" aria-label="Menu du compte">${initial}</button>
+        <div class="menu-pop" role="menu" hidden>
+          <p class="menu-who">${esc(me.user.name)}<small>${esc(me.user.email)}</small></p>
+          <a role="menuitem" href="#/calibrer">${icon('cards')}Affiner mes goûts</a>
+          <a role="menuitem" href="#/liste/gouts">${icon('heart')}Mon profil de goût</a>
+          <a role="menuitem" href="#/reglages">${icon('gear')}Réglages</a>
+          ${me.user.role === 'admin' ? `<a role="menuitem" href="#/admin">${icon('shield')}Administration</a>` : ''}
+          <button type="button" role="menuitem" data-logout>${icon('logout')}Se déconnecter</button>
+        </div>
+      </div>
+    </header>
+    <main id="view" tabindex="-1"></main>
+    <nav class="mobile-nav" aria-label="Navigation">
+      <a href="#/" data-nav="home">${icon('search')}Chercher</a>
+      <a href="#/liste" data-nav="liste">${icon('bookmark')}Ma liste</a>
+      <a href="#/recherches" data-nav="recherches">${icon('history')}Recherches</a>
+      <a href="#/calibrer" data-nav="calibrer">${icon('cards')}Avis</a>
+    </nav>
+    <div id="sheet"></div>
+    <footer class="foot">
+      <span class="foot-tmdb">TMDB</span>
+      <p>Les données et images des films proviennent de TMDB. Ce produit utilise l'API de TMDB mais n'est ni approuvé ni certifié par TMDB.</p>
+      <p><a href="https://github.com/znvcx/moviefinder" rel="noopener" target="_blank">Code source</a> · v${esc(state.about.version)}</p>
+    </footer>`;
+  bindShell();
+}
+
+
+function bindShell() {
+  const btn = $('.avatar');
+  const pop = $('.menu-pop');
+  const close = () => {
+    pop.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+  };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pop.hidden = !pop.hidden;
+    btn.setAttribute('aria-expanded', String(!pop.hidden));
+  });
+  document.addEventListener('click', (e) => !e.target.closest('.menu') && close());
+  pop.addEventListener('click', (e) => e.target.closest('a') && close());
+  $('[data-logout]').addEventListener('click', async () => {
+    await api.post('/auth/logout').catch(() => {});
+    state.me = null;
+    location.hash = '#/';
+    boot();
+  });
+  bindQuick();
+}
+
+function bindQuick() {
+  const input = $('#quick');
+  const list = $('#quick-list');
+  let items = [];
+  let active = -1;
+  const show = (on) => {
+    list.hidden = !on;
+    input.setAttribute('aria-expanded', String(on));
+  };
+  const paint = () => {
+    list.innerHTML = items.length
+      ? items
+          .map(
+            (r, i) => `<a role="option" class="quick-item${i === active ? ' active' : ''}" href="${r.media === 'person' ? `#/p/${r.id}` : `#/t/${r.media}/${r.id}`}" aria-selected="${i === active}">
+          ${r.poster ? `<img src="${img(r.poster, r.media === 'person' ? 'w92' : 'w92')}" alt="" loading="lazy">` : '<span class="quick-ph"></span>'}
+          <span><b>${esc(r.title)}</b><small>${r.media === 'person' ? (r.dept === 'Directing' ? 'Réalisation' : 'Interprétation') : `${r.media === 'tv' ? 'Série' : 'Film'} ${esc(years(r))}`}</small></span></a>`
+          )
+          .join('')
+      : '<p class="quick-empty">Rien trouvé sous ce nom.</p>';
+  };
+  const run = debounce(async () => {
+    const q = input.value.trim();
+    if (q.length < 2) return show(false);
+    try {
+      items = (await api.get(`/quick?q=${encodeURIComponent(q)}`)).results;
+      active = -1;
+      paint();
+      show(true);
+    } catch (err) {
+      toastError(err);
+    }
+  }, 220);
+  input.addEventListener('input', run);
+  input.addEventListener('keydown', (e) => {
+    if (list.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      paint();
+    } else if (e.key === 'Enter') {
+      const pick = items[Math.max(0, active)];
+      if (pick) {
+        e.preventDefault();
+        location.hash = pick.media === 'person' ? `#/p/${pick.id}` : `#/t/${pick.media}/${pick.id}`;
+        input.value = '';
+        show(false);
+      }
+    } else if (e.key === 'Escape') show(false);
+  });
+  list.addEventListener('click', () => {
+    input.value = '';
+    show(false);
+  });
+  document.addEventListener('click', (e) => !e.target.closest('.quick') && show(false));
+}
+
+// ---------------------------------------------------------------- routage
+
+async function route() {
+  const hash = location.hash || '#/';
+  if (!state.me) {
+    cleanup?.();
+    cleanup = null;
+    currentKey = null;
+    app.innerHTML = '';
+    cleanup = (await auth.render(app)) || null;
+    return;
+  }
+  if (!$('#view')) shell();
+
+  const t = TITLE_RE.exec(hash);
+  if (t) {
+    // Une fiche s'ouvre par-dessus la vue en cours ; ouverte directement, l'accueil est dessous.
+    if (!currentKey) await renderView('#/');
+    await title.open($('#sheet'), t[1], Number(t[2]), { canGoBack: inAppNav > 0 });
+    return;
+  }
+  title.close();
+  await renderView(hash);
+}
+
+async function renderView(hash) {
+  const found = routes.find(([re]) => re.test(hash));
+  if (!found) return go('#/');
+  const [re, view, nav] = found;
+  const key = hash;
+  if (key === currentKey) return;
+  cleanup?.();
+  cleanup = null;
+  currentKey = key;
+  for (const a of document.querySelectorAll('[data-nav]')) a.toggleAttribute('aria-current', a.dataset.nav === nav);
+  const el = $('#view');
+  const params = re.exec(hash).slice(1);
+  ambient(null);
+  await transition(async () => {
+    // Un conteneur neuf par vue : les écouteurs d'une vue disparaissent avec elle.
+    const root = document.createElement('div');
+    root.className = 'view-root';
+    el.replaceChildren(root);
+    window.scrollTo({ top: 0 });
+    try {
+      cleanup = (await view.render(root, ...params)) || null;
+    } catch (err) {
+      root.innerHTML = `<div class="empty"><h1>Cette page n'a pas pu s'afficher</h1><p>${esc(err.message)}</p><a class="btn" href="#/">Revenir à l'accueil</a></div>`;
+    }
+  });
+}
+
+// La vue de résultats remplace l'adresse « en cours » par celle de la recherche enregistrée.
+window.addEventListener('mf:replace', (e) => {
+  currentKey = e.detail;
+  history.replaceState(null, '', e.detail);
+});
+
+window.addEventListener('hashchange', () => {
+  inAppNav++;
+  route();
+});
+window.addEventListener('mf:signed-out', () => {
+  if (!state.me) return;
+  state.me = null;
+  route();
+});
+window.addEventListener('mf:me', (e) => {
+  state.me = e.detail;
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && !e.target.closest('input, textarea, [contenteditable]')) {
+    const field = $('#prompt') || $('#quick');
+    if (field) {
+      e.preventDefault();
+      field.focus();
+    }
+  }
+});
+
+export async function boot() {
+  try {
+    state.about = await api.get('/about');
+  } catch (err) {
+    app.innerHTML = `<div class="empty"><h1>Le serveur ne répond pas</h1><p>${esc(err.message)}</p></div>`;
+    return;
+  }
+  try {
+    state.me = await api.get('/auth/me');
+  } catch {
+    state.me = null;
+  }
+  app.innerHTML = '';
+  currentKey = null;
+  route();
+}
+
+bindMarks();
+boot();

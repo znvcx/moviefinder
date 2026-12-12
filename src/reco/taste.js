@@ -1,0 +1,143 @@
+// Profil de goût : ce que la personne a adoré, aimé, détesté, vu ou mis de côté, résumé en affinités.
+import { q } from '../db/index.js';
+import { jsonParse, truncate } from '../lib/util.js';
+import { genreLabel } from '../tmdb/genres.js';
+
+const WEIGHT = { 2: 2, 1: 1, '-1': -1.6 };
+const refOf = (media, id) => `${media === 'tv' ? 't' : 'm'}${id}`;
+
+export function loadMarks(userId) {
+  return q
+    .all(
+      `SELECT m.*, t.data FROM marks m LEFT JOIN titles t ON t.media = m.media AND t.tmdb_id = m.tmdb_id
+       WHERE m.user_id = ? ORDER BY m.updated_at DESC`,
+      userId
+    )
+    .map((r) => ({ ...r, ref: refOf(r.media, r.tmdb_id), title: jsonParse(r.data, null) }));
+}
+
+function bump(map, key, w) {
+  if (key == null || key === '') return;
+  map.set(key, (map.get(key) || 0) + w);
+}
+
+/** Affinités normalisées dans [-1, 1] pour une dimension. */
+function normalize(map) {
+  const max = Math.max(1, ...[...map.values()].map((v) => Math.abs(v)));
+  return new Map([...map].map(([k, v]) => [k, v / max]));
+}
+
+export function buildProfile(userId, note = '') {
+  const marks = loadMarks(userId);
+  const dims = { genres: new Map(), countries: new Map(), keywords: new Map(), people: new Map(), decades: new Map() };
+  const excluded = new Set();
+  const seen = new Set();
+  const disliked = new Set();
+  const lists = { loved: [], liked: [], disliked: [], watchlist: [] };
+  for (const m of marks) {
+    if (m.seen) seen.add(m.ref);
+    if (m.rating === -1 || m.hidden) disliked.add(m.ref);
+    if (m.seen || m.rating === -1 || m.hidden) excluded.add(m.ref);
+    if (m.rating === 2) lists.loved.push(m);
+    else if (m.rating === 1) lists.liked.push(m);
+    else if (m.rating === -1) lists.disliked.push(m);
+    if (m.watchlist) lists.watchlist.push(m);
+    const w = m.rating != null ? WEIGHT[m.rating] : m.watchlist ? 0.6 : m.seen ? 0.25 : m.hidden ? -0.6 : 0;
+    const t = m.title;
+    if (!w || !t) continue;
+    for (const g of t.genres || []) bump(dims.genres, g, w);
+    for (const c of (t.countries || []).slice(0, 2)) bump(dims.countries, c, w * 0.8);
+    for (const k of (t.keywords || []).slice(0, 12)) bump(dims.keywords, k.toLowerCase(), w * 0.6);
+    for (const p of [...(t.directors || []).slice(0, 2), ...(t.cast || []).slice(0, 4)]) bump(dims.people, p.id, w * 0.7);
+    if (t.year) bump(dims.decades, Math.floor(t.year / 10) * 10, w * 0.5);
+  }
+  const affinity = Object.fromEntries(Object.entries(dims).map(([k, v]) => [k, normalize(v)]));
+  const rated = lists.loved.length + lists.liked.length + lists.disliked.length;
+  return { marks, affinity, raw: dims, excluded, seen, disliked, lists, rated, note: String(note || '') };
+}
+
+const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+/**
+ * Accord d'un titre avec le profil, dans [-1, 1] environ. Les dimensions sans information ne comptent pas.
+ * item peut être une carte (genres, pays) ou une fiche complète (mots-clés, personnes).
+ */
+export function tasteScore(item, profile) {
+  if (!profile || profile.rated + profile.lists.watchlist.length < 2) return 0;
+  const a = profile.affinity;
+  const parts = [];
+  const g = (item.genres || []).map((x) => a.genres.get(x) || 0);
+  if (g.length) parts.push([0.4, avg(g) + Math.min(...g) * 0.3]);
+  const c = (item.countries || []).slice(0, 2).map((x) => a.countries.get(x) || 0);
+  if (c.length) parts.push([0.15, Math.max(...c)]);
+  const k = (item.keywords || []).map((x) => a.keywords.get(x.toLowerCase()) || 0).filter(Boolean);
+  if (k.length) parts.push([0.25, Math.max(-1, Math.min(1, k.reduce((s, v) => s + v, 0) / 2))]);
+  const p = [...(item.directors || []), ...(item.cast || []).slice(0, 5)].map((x) => a.people.get(x.id) || 0).filter(Boolean);
+  if (p.length) parts.push([0.2, Math.max(...p)]);
+  if (item.year) parts.push([0.05, a.decades.get(Math.floor(item.year / 10) * 10) || 0]);
+  const wsum = parts.reduce((s, [w]) => s + w, 0);
+  return wsum ? parts.reduce((s, [w, v]) => s + w * v, 0) / wsum : 0;
+}
+
+const top = (map, n, label = (k) => k) =>
+  [...map]
+    .filter(([, v]) => v > 0)
+    .sort((x, y) => y[1] - x[1])
+    .slice(0, n)
+    .map(([k]) => label(k));
+const bottom = (map, n, label = (k) => k) =>
+  [...map]
+    .filter(([, v]) => v < 0)
+    .sort((x, y) => x[1] - y[1])
+    .slice(0, n)
+    .map(([k]) => label(k));
+
+const titleLine = (m) => (m.title ? `${m.title.title}${m.title.year ? ` (${m.title.year})` : ''}` : null);
+
+/** Profil résumé pour l'IA : quelques lignes, pas plus de ~250 mots. */
+export function profileText(profile) {
+  if (!profile) return '';
+  const lines = [];
+  const names = (arr, n) => arr.map(titleLine).filter(Boolean).slice(0, n).join('; ');
+  if (profile.lists.loved.length) lines.push(`Loved: ${names(profile.lists.loved, 15)}`);
+  if (profile.lists.liked.length) lines.push(`Liked: ${names(profile.lists.liked, 12)}`);
+  if (profile.lists.disliked.length) lines.push(`Disliked: ${names(profile.lists.disliked, 10)}`);
+  const likedGenres = top(profile.raw.genres, 5, genreLabel);
+  const dislikedGenres = bottom(profile.raw.genres, 3, genreLabel);
+  if (likedGenres.length) lines.push(`Favourite genres: ${likedGenres.join(', ')}`);
+  if (dislikedGenres.length) lines.push(`Genres they tend to dislike: ${dislikedGenres.join(', ')}`);
+  const countries = top(profile.raw.countries, 4);
+  if (countries.length) lines.push(`Countries they enjoy: ${countries.join(', ')}`);
+  const kws = top(profile.raw.keywords, 8);
+  if (kws.length) lines.push(`Recurring themes they like: ${kws.join(', ')}`);
+  if (profile.note) lines.push(`In their own words: "${truncate(profile.note, 400)}"`);
+  return lines.join('\n');
+}
+
+/** Ce que la personne a déjà vu (titres), pour que l'IA ne le propose pas. */
+export function seenText(profile, n = 40) {
+  return profile.marks
+    .filter((m) => m.seen || m.rating === -1 || m.hidden)
+    .map(titleLine)
+    .filter(Boolean)
+    .slice(0, n)
+    .join('; ');
+}
+
+/** Résumé lisible pour la page « Mes goûts ». */
+export function profileSummary(profile) {
+  const dim = (map, n, label) =>
+    [...map]
+      .sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]))
+      .slice(0, n)
+      .map(([k, v]) => ({ key: String(k), label: label ? label(k) : String(k), value: Math.round(v * 100) / 100 }));
+  return {
+    rated: profile.rated,
+    seen: profile.seen.size,
+    watchlist: profile.lists.watchlist.length,
+    genres: dim(profile.raw.genres, 10, genreLabel),
+    countries: dim(profile.raw.countries, 8),
+    decades: [...profile.raw.decades].sort((x, y) => x[0] - y[0]).map(([k, v]) => ({ key: String(k), label: `${k}`, value: Math.round(v * 100) / 100 })),
+    keywords: top(profile.raw.keywords, 14),
+  };
+}

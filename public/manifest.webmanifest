@@ -1,0 +1,12 @@
+{
+  "name": "MovieFinder",
+  "short_name": "MovieFinder",
+  "description": "Décris ce que tu as envie de voir, MovieFinder trouve les films et séries qui y correspondent.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#120E1A",
+  "theme_color": "#120E1A",
+  "lang": "fr",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

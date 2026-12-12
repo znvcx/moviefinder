@@ -1,0 +1,27 @@
+name: Un problème
+description: Quelque chose ne marche pas comme prévu
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Ce qui se passe
+      description: Ce que tu as fait, ce que tu attendais, ce qui s'est passé à la place.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Visible en bas de chaque page (ex. v0.1.0).
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation
+      options: [YunoHost, À la main, Autre]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Journaux
+      description: "Sur YunoHost : journalctl -u moviefinder -n 100. Retire toute clé ou adresse e-mail."
+      render: text

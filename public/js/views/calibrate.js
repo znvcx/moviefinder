@@ -1,0 +1,142 @@
+// Calibrage : une pile d'affiches connues, que l'on trie d'un geste (ou au clavier).
+import { api } from '../api.js';
+import { state, setMark } from '../state.js';
+import { esc, img, icon, $, years, genre, toastError } from '../ui.js';
+import { ambient } from '../components.js';
+
+const CHOICES = {
+  love: { label: 'Adoré', key: 'ArrowUp', body: { rating: 2 } },
+  like: { label: 'Aimé', key: 'ArrowRight', body: { rating: 1 } },
+  dislike: { label: 'Pas aimé', key: 'ArrowLeft', body: { rating: -1 } },
+  skip: { label: 'Pas vu', key: 'ArrowDown', body: null },
+};
+
+export async function render(el) {
+  let round = 1;
+  let queue = [];
+  let count = 0;
+  el.innerHTML = `<div class="page calib">
+    <header class="calib-head">
+      <h1 class="h-page">Ton avis sur des titres connus</h1>
+      <p class="lede">Glisse l'affiche, ou utilise les boutons : chaque avis affine tes suggestions. Arrête quand tu veux.</p>
+    </header>
+    <div class="calib-stage">
+      <div class="deck" aria-live="polite"></div>
+      <div class="calib-buttons">
+        <button type="button" class="calib-btn dislike" data-choice="dislike">${icon('down')}<span>Pas aimé</span><kbd>←</kbd></button>
+        <button type="button" class="calib-btn skip" data-choice="skip">${icon('eye')}<span>Pas vu</span><kbd>↓</kbd></button>
+        <button type="button" class="calib-btn like" data-choice="like">${icon('up')}<span>Aimé</span><kbd>→</kbd></button>
+        <button type="button" class="calib-btn love" data-choice="love">${icon('hearted')}<span>Adoré</span><kbd>↑</kbd></button>
+      </div>
+      <p class="calib-count"><span data-count>0</span> avis donnés. <a href="#/" class="link" data-done>Terminer</a></p>
+    </div>
+  </div>`;
+  const deck = $('.deck', el);
+
+  async function refill() {
+    const { items } = await api.get(`/calibrate?round=${round++}`);
+    queue.push(...items.filter((i) => !queue.some((q) => q.ref === i.ref)));
+    paint();
+  }
+
+  function paint() {
+    const top = queue.slice(0, 3);
+    if (!top.length) {
+      deck.innerHTML = `<div class="deck-empty"><p>Plus de titres à proposer pour le moment.</p><a class="btn btn-lamp" href="#/">Voir mes suggestions</a></div>`;
+      return;
+    }
+    deck.innerHTML = top
+      .map(
+        (t, i) => `<article class="card${i === 0 ? ' is-top' : ''}" style="--depth:${i}" data-ref="${esc(t.ref)}" ${i === 0 ? 'tabindex="0" aria-label="' + esc(`${t.title}, ${years(t)}`) + '"' : 'aria-hidden="true"'}>
+          <img src="${img(t.poster, 'w500')}" alt="" draggable="false">
+          <div class="card-cap"><b>${esc(t.title)}</b><small>${esc(years(t))} ${t.media === 'tv' ? 'série' : 'film'}${t.genres[0] ? `, ${esc(genre(t.genres[0]).toLowerCase())}` : ''}</small></div>
+          <span class="stamp stamp-like">Aimé</span><span class="stamp stamp-dislike">Pas aimé</span><span class="stamp stamp-love">Adoré</span><span class="stamp stamp-skip">Pas vu</span>
+        </article>`
+      )
+      .reverse()
+      .join('');
+    if (top[0].backdrop) ambient(top[0].backdrop);
+    bindDrag($('.card.is-top', deck));
+  }
+
+  async function choose(choice) {
+    const t = queue[0];
+    const card = $('.card.is-top', deck);
+    if (!t || !card || card.classList.contains('gone')) return;
+    card.classList.add('gone', `gone-${choice}`);
+    queue.shift();
+    setTimeout(paint, 280);
+    if (queue.length < 6) refill().catch(() => {});
+    if (CHOICES[choice].body) {
+      count++;
+      $('[data-count]', el).textContent = String(count);
+      try {
+        const { mark } = await api.put(`/marks/${t.media}/${t.id}`, CHOICES[choice].body);
+        setMark(t.ref, mark);
+      } catch (err) {
+        toastError(err);
+      }
+    }
+  }
+
+  function bindDrag(card) {
+    if (!card) return;
+    let x0 = 0;
+    let y0 = 0;
+    let dx = 0;
+    let dy = 0;
+    let dragging = false;
+    const verdict = () => (Math.abs(dx) > Math.abs(dy) ? (dx > 90 ? 'like' : dx < -90 ? 'dislike' : null) : dy < -90 ? 'love' : dy > 90 ? 'skip' : null);
+    card.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      x0 = e.clientX;
+      y0 = e.clientY;
+      card.setPointerCapture(e.pointerId);
+      card.classList.add('dragging');
+    });
+    card.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      dx = e.clientX - x0;
+      dy = e.clientY - y0;
+      card.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`;
+      card.dataset.hint = verdict() || '';
+    });
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      card.classList.remove('dragging');
+      const v = verdict();
+      if (v) {
+        card.style.transform = '';
+        choose(v);
+      } else {
+        card.style.transform = '';
+        card.dataset.hint = '';
+      }
+      dx = dy = 0;
+    };
+    card.addEventListener('pointerup', end);
+    card.addEventListener('pointercancel', end);
+  }
+
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-choice]');
+    if (b) choose(b.dataset.choice);
+  });
+  const onKey = (e) => {
+    if (e.target.closest('input, textarea')) return;
+    const c = Object.entries(CHOICES).find(([, v]) => v.key === e.key);
+    if (c) {
+      e.preventDefault();
+      choose(c[0]);
+    }
+  };
+  document.addEventListener('keydown', onKey);
+  $('[data-done]', el).addEventListener('click', () => api.patch('/me', { calibrated: true }).then((me) => (state.me = me)).catch(() => {}));
+  try {
+    await refill();
+  } catch (err) {
+    deck.innerHTML = `<div class="deck-empty"><p>${esc(err.message)}</p></div>`;
+  }
+  return () => document.removeEventListener('keydown', onKey);
+}
