@@ -5,28 +5,51 @@ import { esc, img, icon, $, years, genre, toastError } from '../ui.js';
 import { ambient } from '../components.js';
 
 const CHOICES = {
-  love: { label: 'Adoré', key: 'ArrowUp', body: { rating: 2 } },
-  like: { label: 'Aimé', key: 'ArrowRight', body: { rating: 1 } },
-  dislike: { label: 'Pas aimé', key: 'ArrowLeft', body: { rating: -1 } },
-  skip: { label: 'Pas vu', key: 'ArrowDown', body: null },
+  love: { keys: ['ArrowUp'], body: { rating: 2 } },
+  like: { keys: ['ArrowRight'], body: { rating: 1 } },
+  dislike: { keys: ['ArrowLeft'], body: { rating: -1 } },
+  // Vu, sans avis : le titre ne sera plus suggéré, sans peser sur les goûts.
+  seen: { keys: ['v', 'V'], body: { seen: true } },
+  // Pas vu (ou rien à en dire) : rien n'est enregistré, le titre ne revient simplement plus ici.
+  skip: { keys: ['ArrowDown', ' '], body: null },
 };
+
+// Titres passés, mémorisés sur cet appareil pour ne pas les reproposer.
+const skipKey = () => `mf:calib-skip:${state.me?.id || ''}`;
+function loadSkipped() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(skipKey()) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+function saveSkipped(set) {
+  try {
+    localStorage.setItem(skipKey(), JSON.stringify([...set].slice(-600)));
+  } catch {}
+}
 
 export async function render(el) {
   let round = 1;
   let queue = [];
   let count = 0;
+  const skipped = loadSkipped();
+  const shown = new Set();
   el.innerHTML = `<div class="page calib">
     <header class="calib-head">
       <h1 class="h-page">Ton avis sur des titres connus</h1>
-      <p class="lede">Glisse l'affiche, ou utilise les boutons : chaque avis affine tes suggestions. Arrête quand tu veux.</p>
+      <p class="lede">Glisse l'affiche, ou utilise les boutons : chaque avis affine tes suggestions. Pas vu ou pas d'avis ? Passe au suivant. Arrête quand tu veux.</p>
     </header>
     <div class="calib-stage">
       <div class="deck" aria-live="polite"></div>
       <div class="calib-buttons">
         <button type="button" class="calib-btn dislike" data-choice="dislike">${icon('down')}<span>Pas aimé</span><kbd>←</kbd></button>
-        <button type="button" class="calib-btn skip" data-choice="skip">${icon('eye')}<span>Pas vu</span><kbd>↓</kbd></button>
         <button type="button" class="calib-btn like" data-choice="like">${icon('up')}<span>Aimé</span><kbd>→</kbd></button>
         <button type="button" class="calib-btn love" data-choice="love">${icon('hearted')}<span>Adoré</span><kbd>↑</kbd></button>
+      </div>
+      <div class="calib-neutral">
+        <button type="button" class="calib-pass" data-choice="skip">${icon('right')}<span>Passer<small>pas vu, ou pas d'avis</small></span><kbd>↓</kbd></button>
+        <button type="button" class="calib-pass" data-choice="seen">${icon('seen')}<span>Vu, sans avis<small>ne plus me le suggérer</small></span><kbd>V</kbd></button>
       </div>
       <p class="calib-count"><span data-count>0</span> avis donnés. <a href="#/" class="link" data-done>Terminer</a></p>
     </div>
@@ -35,7 +58,13 @@ export async function render(el) {
 
   async function refill() {
     const { items } = await api.get(`/calibrate?round=${round++}`);
-    queue.push(...items.filter((i) => !queue.some((q) => q.ref === i.ref)));
+    for (const i of items) {
+      if (skipped.has(i.ref) || shown.has(i.ref)) continue;
+      shown.add(i.ref);
+      queue.push(i);
+    }
+    // Une manche entièrement déjà passée : on essaie la suivante (le serveur en propose cinq).
+    if (!queue.length && items.length && round <= 5) return refill();
     paint();
   }
 
@@ -50,7 +79,7 @@ export async function render(el) {
         (t, i) => `<article class="card${i === 0 ? ' is-top' : ''}" style="--depth:${i}" data-ref="${esc(t.ref)}" ${i === 0 ? 'tabindex="0" aria-label="' + esc(`${t.title}, ${years(t)}`) + '"' : 'aria-hidden="true"'}>
           <img src="${img(t.poster, 'w500')}" alt="" draggable="false">
           <div class="card-cap"><b>${esc(t.title)}</b><small>${esc(years(t))} ${t.media === 'tv' ? 'série' : 'film'}${t.genres[0] ? `, ${esc(genre(t.genres[0]).toLowerCase())}` : ''}</small></div>
-          <span class="stamp stamp-like">Aimé</span><span class="stamp stamp-dislike">Pas aimé</span><span class="stamp stamp-love">Adoré</span><span class="stamp stamp-skip">Pas vu</span>
+          <span class="stamp stamp-like">Aimé</span><span class="stamp stamp-dislike">Pas aimé</span><span class="stamp stamp-love">Adoré</span><span class="stamp stamp-skip">Passé</span><span class="stamp stamp-seen">Vu</span>
         </article>`
       )
       .reverse()
@@ -67,6 +96,10 @@ export async function render(el) {
     queue.shift();
     setTimeout(paint, 280);
     if (queue.length < 6) refill().catch(() => {});
+    if (choice === 'skip') {
+      skipped.add(t.ref);
+      saveSkipped(skipped);
+    }
     if (CHOICES[choice].body) {
       count++;
       $('[data-count]', el).textContent = String(count);
@@ -124,8 +157,9 @@ export async function render(el) {
     if (b) choose(b.dataset.choice);
   });
   const onKey = (e) => {
-    if (e.target.closest('input, textarea')) return;
-    const c = Object.entries(CHOICES).find(([, v]) => v.key === e.key);
+    if (e.target.closest?.('input, textarea, select')) return;
+    if (e.key === ' ' && e.target.closest?.('button, a')) return;
+    const c = Object.entries(CHOICES).find(([, v]) => v.keys.includes(e.key));
     if (c) {
       e.preventDefault();
       choose(c[0]);

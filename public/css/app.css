@@ -538,11 +538,15 @@ dialog.trailer::backdrop { background: rgba(4, 3, 6, 0.88); backdrop-filter: blu
 .taste .chip { margin: 0 0.35rem 0.4rem 0; }
 
 /* ---------------------------------------------------------------- calibrage */
-.calib { display: grid; justify-items: center; text-align: center; }
-.calib-head { display: grid; gap: 0.5rem; justify-items: center; margin-bottom: 1.5rem; }
-.calib-head .h-page { margin-bottom: 0; }
-.calib-stage { display: grid; justify-items: center; gap: 1.5rem; width: 100%; }
-.deck { position: relative; width: min(300px, 72vw); aspect-ratio: 2 / 3; }
+.calib { display: grid; justify-items: center; text-align: center; padding-top: clamp(1rem, 3vh, 2rem); padding-bottom: 1.5rem;
+  /* Hauteur prise par tout ce qui entoure l'affiche : l'affiche rétrécit pour que les boutons restent à l'écran. */
+  --calib-chrome: 470px; }
+.calib-head { display: grid; gap: 0.4rem; justify-items: center; margin-bottom: 1.25rem; }
+.calib-head .h-page { margin-bottom: 0; font-size: clamp(1.9rem, 4vw, 3rem); }
+.calib-head .lede { font-size: var(--t-base); }
+.calib-stage { display: grid; justify-items: center; gap: 1.25rem; width: 100%; }
+.deck { position: relative; width: min(300px, 72vw, max(150px, calc((100dvh - var(--calib-chrome)) * 2 / 3))); aspect-ratio: 2 / 3; }
+@media (max-width: 760px) { .calib { --calib-chrome: 540px; } }
 .card {
   position: absolute; inset: 0; border-radius: 16px; overflow: hidden; background: var(--velvet);
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--line-2);
@@ -560,6 +564,7 @@ dialog.trailer::backdrop { background: rgba(4, 3, 6, 0.88); backdrop-filter: blu
 .stamp-dislike { right: 1rem; color: var(--mist); transform: rotate(12deg); }
 .stamp-love { left: 50%; translate: -50% 0; color: var(--love); transform: none; }
 .stamp-skip { left: 50%; translate: -50% 0; top: auto; bottom: 6rem; color: var(--silver); transform: none; }
+.stamp-seen { left: 50%; translate: -50% 0; top: auto; bottom: 6rem; color: var(--silver); transform: none; }
 .card[data-hint='like'] .stamp-like, .card[data-hint='dislike'] .stamp-dislike, .card[data-hint='love'] .stamp-love, .card[data-hint='skip'] .stamp-skip { opacity: 1; }
 .card.gone { pointer-events: none; transition: transform 0.35s var(--ease), opacity 0.3s; opacity: 0; }
 .card.gone-like { transform: translateX(130%) rotate(18deg) !important; }
@@ -575,6 +580,15 @@ dialog.trailer::backdrop { background: rgba(4, 3, 6, 0.88); backdrop-filter: blu
 .calib-btn.love { color: var(--love); }
 .calib-btn.like { color: var(--lamp); }
 .calib-btn.love span, .calib-btn.like span { color: var(--silver-hi); }
+.calib-neutral { display: flex; gap: 0.6rem; flex-wrap: wrap; justify-content: center; margin-top: -0.6rem; }
+.calib-pass { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.9rem; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; color: var(--silver); text-align: left; }
+.calib-pass:hover { border-color: var(--silver); color: var(--silver-hi); }
+.calib-pass .i { width: 1.25em; height: 1.25em; flex: none; }
+.calib-pass span { display: grid; font-size: var(--t-sm); font-weight: 600; line-height: 1.2; }
+.calib-pass small { font-weight: 400; font-size: var(--t-xs); color: var(--mist); }
+.calib-pass kbd { font: 400 var(--t-xs) var(--text); color: var(--mist); margin-left: 0.2rem; }
+@media (hover: none) { .calib-btn kbd, .calib-pass kbd { display: none; } }
+@media (max-width: 480px) { .calib-pass small { display: none; } .calib-pass { padding: 0.5rem 0.8rem; } .calib-btn { width: 84px; } }
 .calib-count { color: var(--mist); }
 
 /* ---------------------------------------------------------------- moteurs IA, admin */
