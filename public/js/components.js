@@ -144,6 +144,7 @@ function burst(el) {
 // ---------------------------------------------------------------- bande-annonce
 
 export function openTrailer(key, title = '') {
+  if (key && typeof key === 'object') key = key.key;
   if (!/^[\w-]{6,20}$/.test(key || '')) return;
   const dlg = document.createElement('dialog');
   dlg.className = 'trailer';

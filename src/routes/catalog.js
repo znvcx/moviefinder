@@ -134,6 +134,7 @@ router.get('/title/:media/:id', async (req, res) => {
   const profile = buildProfile(req.user.id);
   res.json({
     ...d,
+    trailer: d.trailer?.key || null,
     ref: ref(d),
     mark: markOf(marks.get(ref(d))),
     affinity: profile.rated >= 3 ? Math.round(tasteScore(d, profile) * 100) : null,

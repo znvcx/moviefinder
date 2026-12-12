@@ -44,6 +44,25 @@ export async function render(el) {
       <span class="wl-cap"><b>${esc(t.title)}</b><small>${esc(years(t))}${t.media === 'tv' ? ', série' : ''}</small></span>
     </button></li>`;
 
+  // Lignes pleines : les dernières affiches qui ne remplissent pas une rangée restent cachées
+  // jusqu'au prochain chargement (sauf si elles sont choisies).
+  function fit() {
+    if (!grid.isConnected) return;
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+    const items = [...grid.children];
+    items.forEach((li) => (li.hidden = false));
+    let extra = items.length > cols ? items.length % cols : 0;
+    for (let i = items.length - 1; extra > 0 && i >= 0; i--, extra--) {
+      if (picks.has(items[i].firstElementChild?.dataset.ref)) break;
+      items[i].hidden = true;
+    }
+  }
+  let lastWidth = 0;
+  new ResizeObserver(([entry]) => {
+    const w = Math.round(entry.contentRect.width);
+    if (w !== lastWidth) (lastWidth = w), fit();
+  }).observe(grid);
+
   function refresh() {
     const n = picks.size;
     const loved = [...picks.values()].filter((r) => r === 2).length;
@@ -64,6 +83,7 @@ export async function render(el) {
       grid.insertAdjacentHTML('beforeend', fresh.map((t) => tile(t)).join(''));
       if (!grid.children.length) grid.outerHTML = '<p class="muted">Aucun titre à proposer pour le moment. Tu pourras donner ton avis depuis les fiches.</p>';
       btn.closest('.welcome-more').hidden = !hasMore;
+      fit();
     } catch (err) {
       toastError(err);
     }
@@ -129,6 +149,7 @@ export async function render(el) {
     known.add(t.ref);
     grid.insertAdjacentHTML('afterbegin', tile(t));
     toggle(grid.querySelector('.wl-tile'));
+    fit();
     input.focus();
   });
   input.addEventListener('keydown', (e) => {

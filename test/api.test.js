@@ -243,7 +243,7 @@ test('quota : au-delà du plafond quotidien, la recherche continue sans IA', asy
 test('fiche, personne et recherche rapide', async () => {
   const t = await admin('GET', '/title/movie/496243');
   assert.equal(t.data.title, 'Parasite');
-  assert.equal(t.data.trailer.key, 'dQw4w9WgXcQ');
+  assert.equal(t.data.trailer, 'dQw4w9WgXcQ');
   assert.ok(t.data.providers.stream.length);
   assert.equal((await member('GET', '/title/movie/abc')).status, 400);
   assert.equal((await member('GET', '/title/movie/123456789')).status, 404);
