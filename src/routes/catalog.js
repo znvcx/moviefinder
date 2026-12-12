@@ -3,7 +3,8 @@ import { q, now } from '../db/index.js';
 import { HttpError, jsonParse, cleanText, pool } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { getDetails, trending, recommendationsOf, discover, topRated, popular, person, quickSearch } from '../tmdb/api.js';
-import { ref } from '../tmdb/normalize.js';
+import { ref, parseRef } from '../tmdb/normalize.js';
+import { mePayload } from './auth.js';
 import { GENRES, genreLabel } from '../tmdb/genres.js';
 import { buildProfile, tasteScore, profileSummary } from '../reco/taste.js';
 import { markOf } from '../reco/pipeline.js';
@@ -159,8 +160,12 @@ router.get('/quick', async (req, res) => {
 router.put('/marks/:media/:id', async (req, res) => {
   const media = parseMedia(req.params.media);
   const id = parseId(req.params.id);
-  const b = req.body;
-  const cur = q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', req.user.id, media, id) || { seen: 0, rating: null, watchlist: 0, hidden: 0 };
+  res.json({ mark: await writeMark(req.user, media, id, req.body) });
+});
+
+/** Applique un avis (rating, seen, watchlist, hidden) et renvoie la marque résultante. */
+async function writeMark(user, media, id, b) {
+  const cur = q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id) || { seen: 0, rating: null, watchlist: 0, hidden: 0 };
   const next = { ...cur };
   if (b.rating !== undefined) {
     if (![2, 1, -1, null].includes(b.rating)) throw new HttpError(400, 'Avis invalide.');
@@ -182,15 +187,15 @@ router.put('/marks/:media/:id', async (req, res) => {
     if (next.hidden) next.watchlist = 0;
   }
   // La fiche résumée sert au profil de goût : on s'assure qu'elle est en base.
-  if (!q.one('SELECT 1 FROM titles WHERE media = ? AND tmdb_id = ?', media, id)) await getDetails(media, id, ctx(req.user));
+  if (!q.one('SELECT 1 FROM titles WHERE media = ? AND tmdb_id = ?', media, id)) await getDetails(media, id, ctx(user));
   if (!next.seen && next.rating == null && !next.watchlist && !next.hidden) {
-    q.run('DELETE FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', req.user.id, media, id);
+    q.run('DELETE FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id);
   } else {
     q.run(
       `INSERT INTO marks (user_id, media, tmdb_id, seen, rating, watchlist, hidden, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, media, tmdb_id) DO UPDATE SET seen = excluded.seen, rating = excluded.rating, watchlist = excluded.watchlist,
        hidden = excluded.hidden, updated_at = excluded.updated_at`,
-      req.user.id,
+      user.id,
       media,
       id,
       next.seen,
@@ -200,7 +205,68 @@ router.put('/marks/:media/:id', async (req, res) => {
       now()
     );
   }
-  res.json({ mark: markOf(q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', req.user.id, media, id)) });
+  return markOf(q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id));
+}
+
+// ---------------------------------------------------------------- premiers pas : « qu'as-tu aimé ? »
+
+// Titres que presque tout le monde reconnaît : les plus votés, films et séries mêlés, genres variés.
+router.get('/welcome', async (req, res) => {
+  const { language } = ctx(req.user);
+  const marks = marksMap(req.user.id);
+  const page = Math.min(8, Math.max(1, Number(req.query.page) || 1));
+  const famous = { sort_by: 'vote_count.desc', page };
+  const settled = await Promise.allSettled([
+    tmdbList(() => discover('movie', famous, language)),
+    tmdbList(() => popular('movie', language, page)),
+    tmdbList(() => topRated('movie', language, page)),
+    tmdbList(() => discover('tv', famous, language)),
+    tmdbList(() => popular('tv', language, page)),
+    tmdbList(() => topRated('tv', language, page)),
+    page === 1 ? tmdbList(() => trending(language)) : [],
+  ]);
+  const seen = new Set();
+  const candidates = settled
+    .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+    .filter((c) => c.poster && c.votes >= 1500 && !marks.has(ref(c)) && !seen.has(ref(c)) && seen.add(ref(c)));
+  const byVotes = (a, b) => b.votes - a.votes;
+  const movies = candidates.filter((c) => c.media === 'movie').sort(byVotes);
+  const shows = candidates.filter((c) => c.media === 'tv').sort(byVotes);
+  // Deux films pour une série, et pas plus de huit titres du même genre principal.
+  const out = [];
+  const perGenre = new Map();
+  const take = (list) => {
+    while (list.length) {
+      const c = list.shift();
+      const g = c.genres[0] || 'other';
+      if ((perGenre.get(g) || 0) >= 8) continue;
+      perGenre.set(g, (perGenre.get(g) || 0) + 1);
+      out.push({ ...c, ref: ref(c) });
+      return true;
+    }
+    return false;
+  };
+  while (out.length < 36 && (movies.length || shows.length)) {
+    take(movies);
+    take(movies);
+    take(shows);
+  }
+  res.json({ items: out, more: page < 8 });
+});
+
+const tmdbList = (fn) => fn().catch(() => []);
+
+// Enregistre d'un coup les titres choisis à l'accueil.
+router.post('/welcome', async (req, res) => {
+  rateLimit(`welcome:${req.user.id}`, 10, 60_000, 'Doucement : réessaie dans une minute.');
+  const pick = (list) => (Array.isArray(list) ? list.map(parseRef).filter(Boolean) : []);
+  const loved = pick(req.body?.loved);
+  const liked = pick(req.body?.liked);
+  const items = [...loved.map((r) => ({ ...r, rating: 2 })), ...liked.map((r) => ({ ...r, rating: 1 }))];
+  if (items.length > 120) throw new HttpError(400, 'Trop de titres à la fois.');
+  const results = await pool(items, 6, (it) => writeMark(req.user, it.media, it.id, { rating: it.rating }));
+  const saved = results.filter((r) => !(r instanceof Error)).length;
+  res.json({ saved, me: mePayload(req.user.id) });
 });
 
 const LISTS = {

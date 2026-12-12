@@ -270,3 +270,21 @@ test("en-têtes de sécurité", async () => {
   assert.match(csp, /frame-src https:\/\/www\.youtube-nocookie\.com/);
   assert.equal(r.headers.get('x-frame-options'), 'DENY');
 });
+
+test('premiers pas : une grille de titres connus, puis les choix deviennent des avis', async () => {
+  const newbie = client();
+  await newbie('POST', '/auth/register', { email: 'nouveau@example.org', name: 'Nouveau', password: 'motdepasse123' });
+  const grid = await newbie('GET', '/welcome');
+  assert.ok(grid.data.items.length >= 8, 'assez de titres à choisir');
+  assert.ok(grid.data.items.some((t) => t.media === 'tv') && grid.data.items.some((t) => t.media === 'movie'), 'films et séries mêlés');
+  assert.ok(grid.data.items.every((t) => t.poster && t.ref));
+  const [a, b, c] = grid.data.items;
+  const r = await newbie('POST', '/welcome', { liked: [a.ref, b.ref, 'x999', "m1'; --"], loved: [c.ref] });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.saved, 3, 'les références invalides sont ignorées');
+  assert.equal(r.data.me.counts.rated, 3);
+  assert.equal(r.data.me.counts.loved, 1);
+  const again = await newbie('GET', '/welcome');
+  assert.ok(!again.data.items.some((t) => [a.ref, b.ref, c.ref].includes(t.ref)), 'les titres choisis ne sont plus proposés');
+  assert.equal((await newbie('POST', '/welcome', { liked: Array.from({ length: 130 }, (_, i) => `m${i + 1}`) })).status, 400);
+});

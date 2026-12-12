@@ -10,6 +10,7 @@ import * as personView from './views/person.js';
 import * as library from './views/library.js';
 import * as historyView from './views/history.js';
 import * as calibrate from './views/calibrate.js';
+import * as welcome from './views/welcome.js';
 import * as settings from './views/settings.js';
 import * as admin from './views/admin.js';
 
@@ -22,6 +23,7 @@ const routes = [
   [/^#\/liste(?:\/(\w+))?$/, library, 'liste'],
   [/^#\/recherches$/, historyView, 'recherches'],
   [/^#\/calibrer$/, calibrate, 'calibrer'],
+  [/^#\/bienvenue$/, welcome, ''],
   [/^#\/reglages$/, settings, ''],
   [/^#\/admin$/, admin, ''],
 ];

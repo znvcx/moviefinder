@@ -77,8 +77,8 @@ export async function render(root) {
           : await api.post('/auth/register', { ...body, name: form.name.value, region, setupCode: form.setupCode?.value || undefined });
       state.me = me;
       state.about = await api.get('/about');
-      // Nouveau compte : quelques avis rapides d'abord, pour que les premières suggestions visent juste.
-      location.hash = mode === 'register' && me.instance.tmdb ? '#/calibrer' : me.user.role === 'admin' && !me.instance.tmdb ? '#/admin' : '#/';
+      // Nouveau compte : quelques titres aimés d'abord, pour que les premières suggestions visent juste.
+      location.hash = mode === 'register' && me.instance.tmdb ? '#/bienvenue' : me.user.role === 'admin' && !me.instance.tmdb ? '#/admin' : '#/';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (ex) {
       err.textContent = ex.message;

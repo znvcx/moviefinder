@@ -181,9 +181,11 @@ async function loadExtras(el) {
   const box = $('.home-extra', el);
   const parts = [];
   if (me.counts.rated < 5) {
-    parts.push(`<a class="nudge" href="#/calibrer">
+    // Aucun avis : la grille « qu'as-tu aimé ? » ; quelques-uns déjà : la pile de calibrage pour compléter.
+    const fresh = !me.counts.rated;
+    parts.push(`<a class="nudge" href="${fresh ? '#/bienvenue' : '#/calibrer'}">
       <span class="nudge-stack" aria-hidden="true">${icon('cards')}</span>
-      <span><b>Donne ton avis sur quelques titres connus</b><small>Une minute suffit : tes suggestions viseront beaucoup plus juste.</small></span>
+      <span><b>${fresh ? "Dis-nous quels films et séries tu as aimés" : 'Donne ton avis sur quelques titres connus'}</b><small>Une minute suffit : tes suggestions viseront beaucoup plus juste.</small></span>
       ${icon('right')}</a>`);
   }
   const { searches } = await api.get('/search').catch(() => ({ searches: [] }));
