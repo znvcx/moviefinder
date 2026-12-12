@@ -585,7 +585,8 @@ test('addon Stremio : adresse secrète, rangées en identifiants IMDb, recherche
   assert.equal((await get('catalog/movie/mf.watchlist/skip=100.json')).data.metas.length, 0);
   const list = { data: (await s('POST', '/lists', { name: 'Pour Noël' })).data.list };
   await s('PUT', `/lists/${list.data.id}/items/movie/496243`);
-  assert.ok((await get('manifest.json')).data.catalogs.some((c) => c.id === `mf.list.${list.data.id}` && c.name === 'Pour Noël' && c.type === 'movie'));
+  assert.ok((await get('manifest.json')).data.catalogs.some((c) => c.id === `mf.list.${list.data.id}` && c.name === 'MF · Pour Noël' && c.type === 'movie'));
+  assert.ok((await get('manifest.json')).data.catalogs.every((c) => c.name.startsWith('MF · ')), 'toutes les rangées commencent par MF');
   assert.equal((await get(`catalog/movie/mf.list.${list.data.id}.json`)).data.metas[0].id, 'tt0496243');
   assert.equal((await get('catalog/movie/mf.for-you.json')).status, 200);
 

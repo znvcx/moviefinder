@@ -242,6 +242,8 @@ const ROWS = [
   { id: 'last-search', name: 'Dernière recherche', types: ['movie', 'series'], get: lastSearch, maxAge: 300 },
   { id: 'gems', name: 'Pépites méconnues', types: ['movie'], ...homeRow('gems') },
 ];
+// Préfixe des noms de rangées : on reconnaît MovieFinder parmi les autres addons de l'accueil Stremio.
+const LABEL = (name) => `MF · ${name}`;
 const ROW_BY_ID = new Map(ROWS.map((r) => [`mf.${r.id}`, r]));
 const LIST_PREFIX = 'mf.list.';
 const SEARCH_ID = 'mf.search';
@@ -261,7 +263,7 @@ function manifest(user, req) {
   const catalogs = [];
   for (const row of ROWS) {
     if (row.when && !row.when(user)) continue;
-    for (const type of row.types) catalogs.push({ type, id: `mf.${row.id}`, name: row.name, extra: row.paged ? skip : [] });
+    for (const type of row.types) catalogs.push({ type, id: `mf.${row.id}`, name: LABEL(row.name), extra: row.paged ? skip : [] });
   }
   // Listes personnelles : une rangée par liste et par type présent dans la liste.
   const lists = q.all(
@@ -270,10 +272,10 @@ function manifest(user, req) {
     user.id
   );
   for (const l of lists) {
-    if (l.movies) catalogs.push({ type: 'movie', id: LIST_PREFIX + l.uuid, name: l.name, extra: skip });
-    if (l.shows) catalogs.push({ type: 'series', id: LIST_PREFIX + l.uuid, name: l.name, extra: skip });
+    if (l.movies) catalogs.push({ type: 'movie', id: LIST_PREFIX + l.uuid, name: LABEL(l.name), extra: skip });
+    if (l.shows) catalogs.push({ type: 'series', id: LIST_PREFIX + l.uuid, name: LABEL(l.name), extra: skip });
   }
-  for (const type of ['movie', 'series']) catalogs.push({ type, id: SEARCH_ID, name: `Recherche ${instance}`, extra: [{ name: 'search', isRequired: true }] });
+  for (const type of ['movie', 'series']) catalogs.push({ type, id: SEARCH_ID, name: LABEL('Recherche'), extra: [{ name: 'search', isRequired: true }] });
 
   // Un identifiant propre à l'instance : deux serveurs MovieFinder installés dans le même Stremio ne se confondent pas.
   const origin = crypto.createHash('sha256').update(publicBase(req)).digest('hex').slice(0, 10);
