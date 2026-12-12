@@ -44,6 +44,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Un élément masqué le reste, même si sa classe lui donne un display (ex. .field). */
+[hidden] { display: none !important; }
 html { background: var(--night); -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;

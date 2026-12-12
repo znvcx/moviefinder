@@ -84,3 +84,31 @@ test('lecture du JSON renvoyé par les modèles', () => {
   assert.deepEqual(parseJSON('Voici : {"a": {"b": "}"}} merci'), { a: { b: '}' } });
   assert.throws(() => parseJSON('pas de json'));
 });
+
+test("Claude 5 : effort au plus bas, marge pour la réflexion, réponse vide expliquée", async () => {
+  const { complete } = await import('../src/llm/providers/anthropic.js');
+  const realFetch = globalThis.fetch;
+  let sent;
+  const reply = (data) => (globalThis.fetch = async (_url, opts) => {
+    sent = JSON.parse(opts.body);
+    return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+  try {
+    reply({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"ok":true}' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } });
+    const out = await complete({ apiKey: 'k', model: 'claude-haiku-5-5' }, { system: 's', prompt: 'p', maxTokens: 200 });
+    assert.equal(out.text, '{"ok":true}');
+    assert.deepEqual(sent.output_config, { effort: 'low' });
+    assert.ok(sent.max_tokens > 200);
+    assert.equal(sent.thinking, undefined);
+    assert.equal(sent.temperature, undefined);
+
+    await complete({ apiKey: 'k', model: 'claude-haiku-4-5' }, { system: 's', prompt: 'p', maxTokens: 200 });
+    assert.equal(sent.output_config, undefined, "Haiku 4.5 refuse le réglage d'effort");
+    assert.equal(sent.max_tokens, 200);
+
+    reply({ content: [{ type: 'thinking', thinking: '' }], stop_reason: 'max_tokens', usage: {} });
+    await assert.rejects(complete({ apiKey: 'k', model: 'claude-sonnet-5-5' }, { system: 's', prompt: 'p', maxTokens: 200 }), /limite de longueur/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
