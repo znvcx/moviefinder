@@ -108,11 +108,16 @@ router.delete('/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+export function addItemSync(user, l, media, id) {
+  if (q.one('SELECT COUNT(*) AS n FROM list_items WHERE list_id = ?', l.id).n >= MAX_ITEMS) throw new HttpError(400, `${MAX_ITEMS} titres au plus par liste.`);
+  q.run('INSERT INTO list_items (list_id, media, tmdb_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', l.id, media, id);
+  q.run('UPDATE lists SET updated_at = ? WHERE id = ?', now(), l.id);
+}
+
 export async function addItem(user, l, media, id) {
   if (q.one('SELECT COUNT(*) AS n FROM list_items WHERE list_id = ?', l.id).n >= MAX_ITEMS) throw new HttpError(400, `${MAX_ITEMS} titres au plus par liste.`);
   await ensureTitle(user, media, id);
-  q.run('INSERT INTO list_items (list_id, media, tmdb_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', l.id, media, id);
-  q.run('UPDATE lists SET updated_at = ? WHERE id = ?', now(), l.id);
+  addItemSync(user, l, media, id);
 }
 
 router.put('/:id/items/:media/:tmdb', async (req, res) => {

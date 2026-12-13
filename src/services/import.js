@@ -1,10 +1,10 @@
 // Import d'un historique : Letterboxd (CSV de l'export), IMDb (notes, liste « à voir »), CSV libre,
 // ou l'export JSON de MovieFinder. Chaque titre est retrouvé sur TMDB ; les avis existants ne sont jamais écrasés.
-import { q, uuid, now } from '../db/index.js';
+import { q, uuid, now, tx } from '../db/index.js';
 import { cleanText, norm, pool, jsonParse } from '../lib/util.js';
 import { findTitle, findByImdb, getDetails } from '../tmdb/api.js';
-import { writeMark, userCtx } from './marks.js';
-import { addItem } from '../routes/lists.js';
+import { ensureTitle, writeMarkSync, userCtx } from './marks.js';
+import { addItemSync } from '../routes/lists.js';
 
 export const MAX_ENTRIES = 5000;
 
@@ -265,36 +265,47 @@ export async function runImport(user, { entries, lists }, onProgress = () => {})
     done++;
     if (done % 10 === 0 || done === total) onProgress({ done, total });
   };
-  await pool(entries, 6, async (e) => {
+  const BATCH = 100;
+  const resolvedEntries = await pool(entries, 6, async (e) => {
     try {
       const found = await resolve(e, language);
       if (!found) {
         missing.push(e.year ? `${e.title} (${e.year})` : e.title || e.imdb);
-        return;
+        return null;
       }
-      stats.found++;
-      const cur = q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, found.media, found.id);
-      const at = dateOf(e.at);
-      if (cur && (cur.rating !== null || cur.seen || cur.hidden)) {
-        stats.kept++;
-        return;
-      }
-      if (e.rating !== undefined && e.rating !== null) {
-        await writeMark(user, found.media, found.id, { rating: e.rating, at });
-        stats.rated++;
-      } else if (e.seen) {
-        await writeMark(user, found.media, found.id, { seen: true, at });
-        stats.seen++;
-      } else if (e.hidden) {
-        await writeMark(user, found.media, found.id, { hidden: true, at });
-      } else if (e.watchlist && !cur?.watchlist) {
-        await writeMark(user, found.media, found.id, { watchlist: true, at });
-        stats.watchlist++;
-      } else stats.kept++;
+      await ensureTitle(user, found.media, found.id);
+      return { e, found };
     } finally {
       tick();
     }
   });
+  const validEntries = resolvedEntries.filter((r) => r && !(r instanceof Error));
+  for (let i = 0; i < validEntries.length; i += BATCH) {
+    const chunk = validEntries.slice(i, i + BATCH);
+    tx(() => {
+      for (const { e, found } of chunk) {
+        stats.found++;
+        const cur = q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, found.media, found.id);
+        const at = dateOf(e.at);
+        if (cur && (cur.rating !== null || cur.seen || cur.hidden)) {
+          stats.kept++;
+          continue;
+        }
+        if (e.rating !== undefined && e.rating !== null) {
+          writeMarkSync(user, found.media, found.id, { rating: e.rating, at });
+          stats.rated++;
+        } else if (e.seen) {
+          writeMarkSync(user, found.media, found.id, { seen: true, at });
+          stats.seen++;
+        } else if (e.hidden) {
+          writeMarkSync(user, found.media, found.id, { hidden: true, at });
+        } else if (e.watchlist && !cur?.watchlist) {
+          writeMarkSync(user, found.media, found.id, { watchlist: true, at });
+          stats.watchlist++;
+        } else stats.kept++;
+      }
+    });
+  }
   for (const [name, items] of lists) {
     let l = q.one('SELECT * FROM lists WHERE user_id = ? AND name = ?', user.id, name);
     if (!l) {
@@ -307,18 +318,33 @@ export async function runImport(user, { entries, lists }, onProgress = () => {})
       l = q.one('SELECT * FROM lists WHERE uuid = ?', id);
       stats.lists++;
     }
-    await pool(items, 6, async (e) => {
+    const resolvedItems = await pool(items, 6, async (e) => {
       try {
         const found = await resolve(e, language);
-        if (!found) return void missing.push(e.year ? `${e.title} (${e.year})` : e.title);
-        await addItem(user, l, found.media, found.id);
-        stats.listItems++;
-      } catch {
-        // Liste pleine ou titre illisible : on passe au suivant.
+        if (!found) {
+          missing.push(e.year ? `${e.title} (${e.year})` : e.title);
+          return null;
+        }
+        await ensureTitle(user, found.media, found.id);
+        return found;
       } finally {
         tick();
       }
     });
+    const validItems = resolvedItems.filter((r) => r && !(r instanceof Error));
+    for (let i = 0; i < validItems.length; i += BATCH) {
+      const chunk = validItems.slice(i, i + BATCH);
+      tx(() => {
+        for (const found of chunk) {
+          try {
+            addItemSync(user, l, found.media, found.id);
+            stats.listItems++;
+          } catch {
+            // Liste pleine ou titre illisible : on passe au suivant.
+          }
+        }
+      });
+    }
   }
   return { stats, missing: [...new Set(missing)].slice(0, 200), missingCount: new Set(missing).size };
 }

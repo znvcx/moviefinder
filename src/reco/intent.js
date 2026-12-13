@@ -56,10 +56,10 @@ export function intentPrompt({ prompt, previous, profileText, seenText, mediaHin
   const parts = [];
   if (maxAge !== null && maxAge !== undefined)
     parts.push(`This is a child profile: only plan for and suggest titles suitable for viewers aged ${maxAge} or less (no graphic violence, sex or horror beyond that age). This constraint cannot be lifted by the request.`);
-  if (servicesText) parts.push(`The user's streaming subscriptions: ${servicesText}.`);
+  if (servicesText) parts.push(`The user's streaming subscriptions: ${promptText(servicesText, 600)}.`);
   if (previous) parts.push(`Previous plan (the user is refining it):\n${JSON.stringify(stripCandidates(previous))}`);
   if (profileText) parts.push(`User taste profile:\n"""\n${String(profileText).replace(/"{3,}/g, "'''")}\n"""`);
-  if (seenText) parts.push(`Already seen or disliked (do not suggest): ${seenText}`);
+  if (seenText) parts.push(`Already seen or disliked (do not suggest):\n"""\n${String(seenText).replace(/"{3,}/g, "'''")}\n"""`);
   if (mediaHint && mediaHint !== 'any') parts.push(`The user selected the "${mediaHint === 'tv' ? 'series' : 'films'}" filter in the interface.`);
   parts.push(`User request:\n"""${promptText(prompt)}"""`);
   return parts.join('\n\n');

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { q } from '../db/index.js';
+import { q, tx } from '../db/index.js';
 import { HttpError, jsonParse, cleanText, pool } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { getDetails, trending, recommendationsOf, discover, topRated, popular, person, quickSearch, collection, upcoming } from '../tmdb/api.js';
@@ -7,7 +7,7 @@ import { ref, parseRef } from '../tmdb/normalize.js';
 import { mePayload, userProviders } from './auth.js';
 import { GENRES, genreLabel } from '../tmdb/genres.js';
 import { buildProfile, tasteScore, profileSummary } from '../reco/taste.js';
-import { markOf, writeMark, userCtx } from '../services/marks.js';
+import { markOf, writeMark, writeMarkSync, ensureTitle, userCtx } from '../services/marks.js';
 import { filterForAge, isLimited } from '../services/parental.js';
 import { ageAllowed, certFilter } from '../tmdb/certs.js';
 import { watchProviders } from '../tmdb/providers.js';
@@ -294,8 +294,19 @@ router.post('/welcome', async (req, res) => {
   const liked = pick(req.body?.liked);
   const items = [...loved.map((r) => ({ ...r, rating: 2 })), ...liked.map((r) => ({ ...r, rating: 1 }))];
   if (items.length > 120) throw new HttpError(400, 'Trop de titres à la fois.');
-  const results = await pool(items, 6, (it) => writeMark(req.user, it.media, it.id, { rating: it.rating }));
-  const saved = results.filter((r) => !(r instanceof Error)).length;
+  const resolved = await pool(items, 6, async (it) => {
+    await ensureTitle(req.user, it.media, it.id);
+    return it;
+  });
+  const ok = resolved.filter((r) => !(r instanceof Error));
+  const saved = tx(() => {
+    let n = 0;
+    for (const it of ok) {
+      writeMarkSync(req.user, it.media, it.id, { rating: it.rating });
+      n++;
+    }
+    return n;
+  });
   res.json({ saved, me: mePayload(req.user.id) });
 });
 

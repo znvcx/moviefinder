@@ -1,7 +1,7 @@
 // Recherche complète : comprendre → rassembler → vérifier → choisir. Chaque étape est annoncée (onEvent)
 // pour que l'interface montre l'avancement en direct.
 import { q, uuid } from '../db/index.js';
-import { jsonParse, pool, HttpError } from '../lib/util.js';
+import { jsonParse, pool, HttpError, promptText, truncate } from '../lib/util.js';
 import { intentSystem, intentPrompt, sanitizeIntent, heuristicIntent, refineHeuristicIntent, intentChips } from './intent.js';
 import { gather } from './retrieve.js';
 import { preScore, fullScore, rejectReason, candidateLine, rankSystem, rankPrompt, sanitizePicks, basicPitch, basicMatch } from './rank.js';
@@ -74,7 +74,10 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
   const maxAge = user.max_age ?? null;
   // Liste des plateformes du pays : pour reconnaître « sur Netflix » et nommer celles de la personne.
   const providerList = await watchProviders(region, language).catch(() => []);
-  const servicesText = mine.map((id) => providerList.find((p) => p.id === id)?.name).filter(Boolean).join(', ');
+  const servicesText = truncate(
+    mine.map((id) => promptText(providerList.find((p) => p.id === id)?.name, 40)).filter(Boolean).join(', '),
+    600
+  );
   const parent = parentUuid ? q.one('SELECT * FROM searches WHERE uuid = ? AND user_id = ?', String(parentUuid), user.id) : null;
   if (parentUuid && !parent) throw new HttpError(404, 'Recherche introuvable.');
   const chain = parent ? chainOf(parent.id, user.id) : [];

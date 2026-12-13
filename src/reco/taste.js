@@ -132,12 +132,13 @@ export function profileText(profile) {
 
 /** Ce que la personne a déjà vu (titres), pour que l'IA ne le propose pas. */
 export function seenText(profile, n = 40) {
-  return profile.marks
+  const out = profile.marks
     .filter((m) => m.seen || m.rating === -1 || m.hidden)
     .map(titleLine)
     .filter(Boolean)
     .slice(0, n)
     .join('; ');
+  return truncate(out, 2400);
 }
 
 /** Résumé lisible pour la page « Mes goûts ». */

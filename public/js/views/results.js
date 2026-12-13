@@ -194,7 +194,7 @@ function paint(el, s, { fresh = false } = {}) {
     <form class="refine" autocomplete="off">
       <label for="refine" class="refine-label">Pas tout à fait ça ? Précise.</label>
       <div class="refine-box">
-        <input id="refine" name="refine" maxlength="400" placeholder="Plus léger, sans violence, seulement des films, plus récent…">
+        <input id="refine" name="refine" required minlength="2" maxlength="400" placeholder="Plus léger, sans violence, seulement des films, plus récent…">
         <button class="btn btn-lamp" type="submit">${icon('send')}<span>Affiner</span></button>
       </div>
       <div class="refine-chips">
@@ -233,8 +233,15 @@ function paint(el, s, { fresh = false } = {}) {
   offMark = () => window.removeEventListener('mf:mark', onMark);
   $('.refine', el).addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = e.target.refine.value.trim();
-    if (v.length >= 2) refine(s, v);
+    const input = e.target.refine;
+    const v = input.value.trim();
+    if (v.length < 2) {
+      input.focus();
+      input.classList.add('shake');
+      setTimeout(() => input.classList.remove('shake'), 500);
+      return;
+    }
+    refine(s, v);
   });
 }
 

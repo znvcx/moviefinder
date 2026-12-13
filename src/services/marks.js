@@ -11,8 +11,8 @@ export async function ensureTitle(user, media, id) {
   if (!q.one('SELECT 1 FROM titles WHERE media = ? AND tmdb_id = ?', media, id)) await getDetails(media, id, userCtx(user));
 }
 
-/** Applique un avis (rating, seen, watchlist, hidden) et renvoie la marque résultante. */
-export async function writeMark(user, media, id, b) {
+/** Applique un avis en base en supposant la fiche déjà présente dans `titles`. */
+export function writeMarkSync(user, media, id, b) {
   const cur = q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id) || { seen: 0, rating: null, watchlist: 0, hidden: 0 };
   const next = { ...cur };
   if (b.rating !== undefined) {
@@ -34,7 +34,6 @@ export async function writeMark(user, media, id, b) {
     next.hidden = b.hidden ? 1 : 0;
     if (next.hidden) next.watchlist = 0;
   }
-  await ensureTitle(user, media, id);
   if (!next.seen && next.rating == null && !next.watchlist && !next.hidden) {
     q.run('DELETE FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id);
   } else {
@@ -53,4 +52,11 @@ export async function writeMark(user, media, id, b) {
     );
   }
   return markOf(q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id));
+}
+
+/** Applique un avis (rating, seen, watchlist, hidden) et renvoie la marque résultante. */
+export async function writeMark(user, media, id, b) {
+  if (b.rating !== undefined && ![2, 1, -1, null].includes(b.rating)) throw new HttpError(400, 'Avis invalide.');
+  await ensureTitle(user, media, id);
+  return writeMarkSync(user, media, id, b);
 }

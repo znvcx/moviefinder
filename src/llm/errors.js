@@ -38,11 +38,12 @@ export async function httpError(provider, res, apiKey = '') {
   let detail = '';
   try {
     const body = await res.json();
-    detail = body?.error?.message || body?.message || JSON.stringify(body).slice(0, 200);
+    const msg = body?.error?.message || body?.message;
+    detail = redactSecret(msg || JSON.stringify(body), apiKey);
+    if (!msg) detail = detail.slice(0, 200);
   } catch {
-    detail = res.statusText;
+    detail = redactSecret(res.statusText, apiKey);
   }
-  detail = redactSecret(detail, apiKey);
   const who = NAMES[provider] || provider;
   const s = res.status;
   let message;

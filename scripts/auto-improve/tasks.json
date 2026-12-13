@@ -22,6 +22,10 @@
     "focus": "Relis src/llm/ (index.js, errors.js, pricing.js, providers/*.js) et src/services/engines.js : timeouts, parsing JSON tolérant, bascule entre moteurs en panne (callChain), calcul des coûts, quotas journaliers et budgets mensuels." },
   { "id": "bugs-listes-partages", "area": "bugs", "title": "Listes, partages, imports et contrôle parental", "scope": "fix",
     "focus": "Relis src/routes/lists.js, src/routes/shares.js et src/services/ (import.js, marks.js, parental.js) : cas limites d'import (doublons, formats invalides, taille), accès aux partages révoqués ou expirés, filtrage parental sur toutes les routes." },
+  { "id": "bugs-stremio", "area": "bugs", "title": "Addon Stremio (jetons, cache, IMDb et HTML)", "scope": "fix", "sensitive": true,
+    "focus": "Relis src/routes/stremio.js, src/services/stremio.js et la section Stremio de public/js/views/settings.js : vérifie la validation et le chiffrement du jeton, l'en-tête Host dans publicBase, l'échappement du HTML retourné par /act/, les bornes du cache memo et du debounce (SETTLE_MS), la conversion IMDb et le filtrage parental." },
+  { "id": "bugs-pwa-unzip", "area": "bugs", "title": "Service Worker, cache hors ligne et décompression ZIP", "scope": "fix",
+    "focus": "Relis public/sw.js, public/manifest.webmanifest et public/js/unzip.js : vérifie que SHELL dans sw.js liste bien tous les modules et vues de public/js/, que les requêtes API/Stremio ne sont jamais mises en cache, et que unzip() borne la taille et gère les archives ZIP corrompues ou tronquées." },
 
   { "id": "qualite-erreurs", "area": "qualité", "title": "Gestion des erreurs et code mort", "scope": "fix",
     "focus": "Cherche les catch vides, erreurs avalées sans log, promesses non attendues et fonctions/imports inutilisés dans src/ et public/js/." },
