@@ -38,23 +38,40 @@ export function listItems(listId, userId) {
 }
 
 export function listSummaries(userId) {
-  return q
-    .all(
-      `SELECT l.*, (SELECT COUNT(*) FROM list_items i WHERE i.list_id = l.id) AS n,
-              (SELECT token FROM shares s WHERE s.user_id = l.user_id AND s.kind = 'list' AND s.target = l.uuid) AS share
-       FROM lists l WHERE l.user_id = ? ORDER BY l.updated_at DESC`,
-      userId
-    )
-    .map((l) => ({
-      id: l.uuid,
-      name: l.name,
-      count: l.n,
-      shared: !!l.share,
-      posters: q
-        .all('SELECT t.data FROM list_items i JOIN titles t ON t.media = i.media AND t.tmdb_id = i.tmdb_id WHERE i.list_id = ? ORDER BY i.added_at DESC LIMIT 4', l.id)
-        .map((r) => jsonParse(r.data, {}).poster)
-        .filter(Boolean),
-    }));
+  const lists = q.all(
+    `SELECT l.*, (SELECT COUNT(*) FROM list_items i WHERE i.list_id = l.id) AS n,
+            (SELECT token FROM shares s WHERE s.user_id = l.user_id AND s.kind = 'list' AND s.target = l.uuid) AS share
+     FROM lists l WHERE l.user_id = ? ORDER BY l.updated_at DESC`,
+    userId
+  );
+  if (!lists.length) return [];
+  const postersByList = new Map();
+  const posterRows = q.all(
+    `SELECT i.list_id, t.data FROM (
+       SELECT li.list_id, li.media, li.tmdb_id, ROW_NUMBER() OVER (PARTITION BY li.list_id ORDER BY li.added_at DESC) AS rn
+       FROM list_items li
+       JOIN lists l ON l.id = li.list_id
+       WHERE l.user_id = ?
+     ) i
+     JOIN titles t ON t.media = i.media AND t.tmdb_id = i.tmdb_id
+     WHERE i.rn <= 4
+     ORDER BY i.list_id, i.rn`,
+    userId
+  );
+  for (const r of posterRows) {
+    const poster = jsonParse(r.data, {}).poster;
+    if (!poster) continue;
+    let arr = postersByList.get(r.list_id);
+    if (!arr) postersByList.set(r.list_id, (arr = []));
+    arr.push(poster);
+  }
+  return lists.map((l) => ({
+    id: l.uuid,
+    name: l.name,
+    count: l.n,
+    shared: !!l.share,
+    posters: postersByList.get(l.id) || [],
+  }));
 }
 
 router.get('/', (req, res) => res.json({ lists: listSummaries(req.user.id) }));

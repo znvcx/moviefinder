@@ -376,6 +376,9 @@ test('listes personnelles : créer, ajouter depuis une fiche, renommer, retirer,
   assert.equal(c.data.list.name, 'Pour Noël');
   assert.equal(c.data.list.count, 1);
   await member('PUT', `/lists/${id}/items/tv/1396`);
+  const mine = (await member('GET', '/lists')).data.lists.find((x) => x.id === id);
+  assert.equal(mine.count, 2);
+  assert.equal(mine.posters.length, 2);
   const t = await member('GET', '/title/tv/1396');
   assert.ok(t.data.lists.find((l) => l.id === id).has);
   await member('PATCH', `/lists/${id}`, { name: 'Vacances' });
