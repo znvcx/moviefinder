@@ -82,6 +82,8 @@ test('chiffrement lié au contexte', () => {
 test('lecture du JSON renvoyé par les modèles', () => {
   assert.deepEqual(parseJSON('```json\n{"a":1}\n```'), { a: 1 });
   assert.deepEqual(parseJSON('Voici : {"a": {"b": "}"}} merci'), { a: { b: '}' } });
+  assert.deepEqual(parseJSON('[{"a": 1}]'), { a: 1 });
+  assert.throws(() => parseJSON('[1, 2]'));
   assert.throws(() => parseJSON('pas de json'));
 });
 

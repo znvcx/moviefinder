@@ -148,6 +148,7 @@ export async function testEngine(userId, engineUuid) {
     markOk(row.id);
     return { ok: true, ms: Date.now() - started, answer: `${data.title ?? '?'} (${data.year ?? '?'})` };
   } catch (err) {
+    if (err.usage) recordUsage({ userId: null, engine: row, kind: 'test', usage: err.usage, instance: row.user_id == null });
     markError(row.id, err);
     throw new HttpError(400, err.message);
   }

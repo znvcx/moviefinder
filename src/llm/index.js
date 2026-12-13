@@ -53,7 +53,7 @@ export async function completeJSON(ai, { system, prompt, maxTokens = 1500, tempe
 function tryParseObject(raw) {
   try {
     const val = JSON.parse(raw);
-    return val && typeof val === 'object' ? val : null;
+    return val && typeof val === 'object' && !Array.isArray(val) ? val : null;
   } catch {
     return null;
   }
