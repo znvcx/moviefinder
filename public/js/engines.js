@@ -51,11 +51,12 @@ export async function mountEngines(box, { base, engines, onChange = () => {} }) 
       <label class="field"><span>Clé API</span><input name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${e ? `Inchangée (${esc(e.keyHint || '')})` : 'Colle ta clé ici'}">
         <small data-keyurl></small></label>
       <details><summary>Options</summary>
-        <label class="field"><span>Nom affiché</span><input name="label" value="${esc(e?.customLabel || '')}" maxlength="60"></label>
+        <label class="field"><span>Nom affiché</span><input name="label" value="${esc(e?.customLabel || '')}" maxlength="60" placeholder="Facultatif"></label>
         <div class="field-row">
-          <label class="field"><span>Prix entrée ($ / M jetons)</span><input name="priceIn" inputmode="decimal" value="${e?.price?.source === 'custom' ? e.price.input : ''}"></label>
-          <label class="field"><span>Prix sortie ($ / M jetons)</span><input name="priceOut" inputmode="decimal" value="${e?.price?.source === 'custom' ? e.price.output : ''}"></label>
+          <label class="field"><span>Prix entrée ($ / million de jetons)</span><input name="priceIn" inputmode="decimal" placeholder="0.15" value="${e?.price?.source === 'custom' ? e.price.input : ''}"></label>
+          <label class="field"><span>Prix sortie ($ / million de jetons)</span><input name="priceOut" inputmode="decimal" placeholder="0.60" value="${e?.price?.source === 'custom' ? e.price.output : ''}"></label>
         </div>
+        <p class="muted small">Facultatif : sert uniquement à estimer le coût affiché et le budget mensuel si le tarif du modèle n'est pas connu.</p>
       </details>
       <p class="muted small">La clé est chiffrée sur le serveur et n'est jamais renvoyée au navigateur.</p>
       <div class="form-actions"><button class="btn btn-lamp" type="submit">${e ? 'Enregistrer' : 'Ajouter et tester'}</button><button class="btn btn-ghost" type="button" data-cancel>Annuler</button></div>

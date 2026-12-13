@@ -67,6 +67,7 @@ export async function render(el) {
     <section class="panel">
       <h2>Comptes</h2>
       ${data.env.sso ? '<p class="muted small">La connexion par le portail est active : les personnes du portail ont un compte dès leur première visite. Les comptes classiques (adresse et mot de passe) fonctionnent toujours.</p>' : ''}
+      <p class="muted small">Le contrôle parental filtre toutes les listes, fiches et recherches selon l'âge choisi ; les titres sans classification ne sont montrés que s'ils relèvent de l'animation ou du familial.</p>
       <label class="field"><span class="sr">Chercher un compte</span><input type="search" data-user-q placeholder="Chercher par nom ou adresse"></label>
       <div data-users></div>
     </section>
