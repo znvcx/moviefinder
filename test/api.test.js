@@ -809,3 +809,64 @@ test('bibliothèque : compteurs des onglets à zéro puis agrégés en une requ�
   assert.equal(full.status, 200);
   assert.deepEqual(full.data.counts, { watchlist: 1, seen: 3, loved: 1, liked: 1, disliked: 2 });
 });
+
+test('listes et partages : état partagé, puces filtrées, pitch de fiche et compte suspendu', async () => {
+  const u = ssoClient('partageur');
+  const lst = (await u('POST', '/lists', { name: 'Soirée', item: { media: 'movie', id: 496243 } })).data.list;
+  assert.equal(lst.shared, false);
+  const shList = await u('POST', '/shares', { kind: 'list', target: lst.id });
+  assert.equal(shList.status, 201);
+  assert.equal((await u('GET', '/lists')).data.lists.find((x) => x.id === lst.id).shared, true);
+  assert.equal((await u('GET', `/lists/${lst.id}`)).data.share, shList.data.token);
+  assert.equal((await u('DELETE', `/lists/${lst.id}/items/bad/496243`)).status, 400);
+  await u('DELETE', `/shares/${shList.data.token}`);
+  assert.equal((await u('GET', '/lists')).data.lists.find((x) => x.id === lst.id).shared, false);
+  assert.equal((await u('GET', `/lists/${lst.id}`)).data.share, null);
+
+  // Partage de recherche : les puces de plateformes personnelles ne fuient pas.
+  await u('PATCH', '/me', { providers: [8] });
+  const s = done((await u('POST', '/search', { prompt: 'Un film coréen sur mes plateformes', media: 'movie' })).data).search;
+  assert.ok(s.chips.some((c) => c.kind === 'provider'));
+  const shSearch = await u('POST', '/shares', { kind: 'search', target: s.id });
+  const pubSearch = await client()('GET', `/shared/${shSearch.data.token}`);
+  assert.equal(pubSearch.status, 200);
+  assert.ok(pubSearch.data.chips.every((c) => c.kind !== 'provider'));
+
+  // Partage de fiche : reprend le dernier pitch de recherche et refuse une réf invalide.
+  assert.equal((await u('POST', '/shares', { kind: 'title', target: 'x1' })).status, 404);
+  const first = s.items[0];
+  const shTitle = await u('POST', '/shares', { kind: 'title', target: first.ref });
+  const pubTitle = await client()('GET', `/shared/${shTitle.data.token}`);
+  assert.equal(pubTitle.status, 200);
+  assert.equal(pubTitle.data.items[0].pitch, first.pitch);
+
+  // Compte suspendu : ses liens de partage deviennent inaccessibles.
+  const uid = (await admin('GET', '/admin/users?q=partageur')).data.users[0].id;
+  await admin('PATCH', `/admin/users/${uid}`, { disabled: true });
+  assert.equal((await client()('GET', `/shared/${shSearch.data.token}`)).status, 404);
+  assert.equal((await client()('GET', `/shared/${shTitle.data.token}`)).status, 404);
+});
+
+test('sécurité API et import : anti-CSRF sur listes/partages/stremio/import et validations', async () => {
+  const u = ssoClient('secu-api');
+  await u('GET', '/auth/me');
+  assert.equal((await u('POST', '/lists', { name: 'X' }, { header: false })).status, 403);
+  assert.equal((await u('PUT', '/lists/abc/items/movie/129', undefined, { header: false })).status, 403);
+  assert.equal((await u('POST', '/shares', { kind: 'list', target: 'abc' }, { header: false })).status, 403);
+  assert.equal((await u('DELETE', '/shares/abc', undefined, { header: false })).status, 403);
+  assert.equal((await u('POST', '/me/stremio', undefined, { header: false })).status, 403);
+  assert.equal((await u('DELETE', '/me/stremio', undefined, { header: false })).status, 403);
+  assert.equal((await u('POST', '/me/import', { files: [] }, { header: false })).status, 403);
+
+  assert.equal((await u('POST', '/me/import', { files: [] })).status, 400);
+  assert.equal((await u('POST', '/me/import', { files: 'pas-un-tableau' })).status, 400);
+  const imp = await u('POST', '/me/import', {
+    files: [
+      { name: 'watched.csv', text: 'Date,Name,Year,Letterboxd URI\n2024-01-01,Parasite,2019,u1\n' },
+      { name: 'watchlist.csv', text: 'Date,Name,Year,Letterboxd URI\n2024-01-02,Dune,2021,u2\n' },
+    ],
+  });
+  const end = imp.data.find((e) => e.type === 'done');
+  assert.equal(end.stats.seen, 1);
+  assert.equal(end.stats.watchlist, 1);
+});

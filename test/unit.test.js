@@ -590,3 +590,199 @@ test('données TMDB : assainissement des champs dans candidateLine, profileText,
   assert.equal(st.includes('"""'), false);
   assert.equal(st.includes('x'.repeat(130)), false);
 });
+
+const { isLimited, filterForAge } = await import('../src/services/parental.js');
+const { safeRequest } = await import('../src/lib/net.js');
+const { sha256, randomToken } = await import('../src/lib/crypto.js');
+
+test('normalisation TMDB : séries, bandes-annonces, logos, plateformes et inférence de média', () => {
+  const inferred = card({ id: 99, name: 'Série sans hint', first_air_date: '2021-03-10' });
+  assert.equal(inferred.media, 'tv');
+  assert.equal(inferred.year, 2021);
+  assert.equal(card({ id: 100, title: 'Date invalide', release_date: 'abcd' }).year, null);
+
+  const tv = details({
+    id: 1396,
+    name: 'Breaking Bad',
+    first_air_date: '2008-01-20',
+    last_air_date: '2013-09-29',
+    number_of_seasons: 5,
+    number_of_episodes: 62,
+    in_production: false,
+    episode_run_time: [47],
+    origin_country: ['US'],
+    production_countries: [{ iso_3166_1: 'US' }, { iso_3166_1: 'CA' }],
+    created_by: [{ id: 66633, name: 'Vince Gilligan' }],
+    networks: [
+      { id: 1, name: 'AMC' },
+      { id: 2, name: 'Net2' },
+      { id: 3, name: 'Net3' },
+      { id: 4, name: 'Net4' },
+    ],
+    keywords: { results: [{ name: 'chemistry' }, { name: 'desert' }] },
+    aggregate_credits: {
+      cast: [{ id: 17419, name: 'Bryan Cranston', roles: [{ character: 'Walter White' }], profile_path: '/bc.jpg' }],
+    },
+    videos: {
+      results: [
+        { site: 'YouTube', type: 'Clip', official: true, key: 'clip001', size: 1080 },
+        { site: 'YouTube', type: 'Trailer', official: false, key: 'unoff01', size: 1080 },
+        { site: 'YouTube', type: 'Trailer', official: true, key: 'off0720', size: 720 },
+        { site: 'YouTube', type: 'Trailer', official: true, key: 'off1080', size: 1080 },
+      ],
+    },
+    images: {
+      logos: [
+        { file_path: '/logo-none.png', iso_639_1: null },
+        { file_path: '/logo-en.png', iso_639_1: 'en' },
+      ],
+    },
+    'watch/providers': {
+      results: {
+        FR: {
+          link: 'https://tmdb.org/bb',
+          rent: [{ provider_id: 3, provider_name: 'Google Play', logo_path: '/gp.png' }],
+          buy: [{ provider_id: 2, provider_name: 'Apple TV', logo_path: '/at.png' }],
+        },
+      },
+    },
+    belongs_to_collection: { id: 10, name: 'Saga Test' },
+  }, 'tv', { region: 'FR', language: 'fr-FR' });
+
+  assert.equal(tv.lastYear, 2013);
+  assert.equal(tv.runtime, 47);
+  assert.equal(tv.seasons, 5);
+  assert.equal(tv.episodes, 62);
+  assert.equal(tv.inProduction, false);
+  assert.deepEqual(tv.countries, ['US', 'CA']);
+  assert.deepEqual(tv.directors, [{ id: 66633, name: 'Vince Gilligan' }]);
+  assert.equal(tv.cast[0].character, 'Walter White');
+  assert.deepEqual(tv.networks, ['AMC', 'Net2', 'Net3']);
+  assert.deepEqual(tv.keywords, ['chemistry', 'desert']);
+  assert.equal(tv.trailer.key, 'off1080');
+  assert.equal(tv.logo, '/logo-en.png', 'repli sur en quand fr absent');
+  assert.equal(tv.providers.rent[0].id, 3);
+  assert.equal(tv.providers.buy[0].id, 2);
+  assert.deepEqual(tv.collection, { id: 10, name: 'Saga Test' });
+
+  const noRegion = details({
+    id: 1,
+    title: 'Sans région',
+    images: { logos: [{ file_path: '/logo-neutre.png', iso_639_1: null }] },
+    'watch/providers': { results: {} },
+  }, 'movie', { region: 'FR', language: 'de-DE' });
+  assert.equal(noRegion.logo, '/logo-neutre.png');
+  assert.equal(noRegion.providers, null);
+  assert.deepEqual(noRegion.streamIds, []);
+});
+
+test('contrôle parental : isLimited, filterForAge et cas supplémentaires de certAge/certFilter', async () => {
+  assert.equal(isLimited(null), false);
+  assert.equal(isLimited({ max_age: null }), false);
+  assert.equal(isLimited({ max_age: 0 }), true, 'max_age=0 est bien une limite');
+  assert.equal(isLimited({ max_age: 12 }), true);
+
+  assert.equal(certAge(null), null);
+  assert.equal(certAge('25', 'FR'), null, 'âge > 21 ignoré');
+  assert.equal(certAge('AL', 'BE'), 0);
+  assert.equal(certAge('15', 'GB'), 15);
+  assert.equal(certAge('TV-Y7', 'US'), 7);
+  assert.equal(certAge('TOUS PUBLICS', 'XX'), 0);
+  assert.equal(certAge('NC-17', 'US'), 18);
+  assert.equal(ageAllowed({ certification: '10', certCountry: 'FR', genres: [] }, 0), false);
+  assert.equal(ageAllowed({ certification: 'U', certCountry: 'FR', genres: [] }, 0), true);
+  assert.deepEqual(certFilter('FR', null), {});
+  assert.deepEqual(certFilter('US', 0), { certification_country: 'US', 'certification.lte': 'G' });
+  assert.deepEqual(certFilter('US', -1), {});
+
+  const rawList = [{ media: 'person', id: 1 }, { media: 'movie', id: 9101 }, { media: 'movie', id: 9102 }];
+  assert.deepEqual(await filterForAge(rawList, { max_age: null }), rawList);
+  assert.deepEqual(await filterForAge(null, { max_age: 10 }), []);
+
+  const realFetch = globalThis.fetch;
+  setTmdbKey('test-key');
+  try {
+    globalThis.fetch = async (url) => {
+      const s = String(url);
+      if (s.includes('/movie/9101')) {
+        return new Response(JSON.stringify({
+          id: 9101,
+          title: 'Tout public',
+          release_dates: { results: [{ iso_3166_1: 'FR', release_dates: [{ certification: 'U' }] }] },
+        }), { status: 200 });
+      }
+      if (s.includes('/movie/9102')) {
+        return new Response(JSON.stringify({
+          id: 9102,
+          title: 'Interdit 16',
+          release_dates: { results: [{ iso_3166_1: 'FR', release_dates: [{ certification: '16' }] }] },
+        }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const filtered = await filterForAge(rawList, { max_age: 12, region: 'FR', language: 'fr-FR' });
+    assert.deepEqual(filtered.map((x) => `${x.media}:${x.id}`), ['person:1', 'movie:9101']);
+  } finally {
+    globalThis.fetch = realFetch;
+    setTmdbKey(null);
+  }
+});
+
+test('import : champs multilignes, échelle 20/100, Letterboxd diary/watched et fusion', () => {
+  assert.deepEqual(parseCsv(''), []);
+  assert.deepEqual(parseCsv('titre,note\n"Ligne 1\nLigne 2",8\n   ,   \n'), [['titre', 'note'], ['Ligne 1\nLigne 2', '8']]);
+
+  assert.equal(ratingFrom('90', 100), 2);
+  assert.equal(ratingFrom('70', 100), 1);
+  assert.equal(ratingFrom('40', 100), -1);
+  assert.equal(ratingFrom('50', 100), null);
+  assert.equal(ratingFrom('-3', 5), null);
+
+  const lb = readFiles([
+    { name: 'watched.csv', text: 'Date,Name,Year,Letterboxd URI\n2024-01-01,Parasite,2019,u1\n' },
+    { name: 'diary.csv', text: 'Date,Name,Year,Letterboxd URI,Rating,Watched Date\n2024-01-02,Parasite,2019,u1,4.5,2024-01-05\n' },
+    { name: 'likes/films.csv', text: 'Date,Name,Year,Letterboxd URI\n2024-01-01,Parasite,2019,u1\n' },
+    { name: 'watchlist.csv', text: 'Date,Name,Year,Letterboxd URI\n2024-02-01,Dune,2021,u2\n' },
+  ]);
+  assert.equal(lb.entries.length, 2);
+  const parasite = lb.entries.find((e) => e.title === 'Parasite');
+  assert.equal(parasite.seen, true);
+  assert.equal(parasite.rating, 2, 'la note explicite prime sur likes');
+  assert.equal(parasite.at, '2024-01-05');
+  const dune = lb.entries.find((e) => e.title === 'Dune');
+  assert.equal(dune.watchlist, true);
+  assert.equal(dune.seen, undefined);
+
+  const imdbWatchlist = readFiles([
+    { name: 'imdb-wl.csv', text: 'Const,Title,Title Type,Year\ntt0133093,The Matrix,Movie,1999\n' },
+    { name: 'notes20.csv', text: 'imdb,note,type\ntt0111161,18,film\ntt9999999,15,podcast\n' },
+  ]);
+  assert.equal(imdbWatchlist.entries.length, 2, 'podcast ignoré, entrée sans titre avec imdb conservée');
+  assert.equal(imdbWatchlist.entries[0].watchlist, true);
+  assert.equal(imdbWatchlist.entries[1].rating, 2, '18/20 vaut coup de cœur');
+});
+
+test('sécurité : chiffrement, jetons, mots de passe et safeRequest', async () => {
+  assert.throws(() => encrypt('secret', ''), /Contexte/);
+  const enc = encrypt('secret', 'ctx');
+  const parts = enc.split('.');
+  assert.throws(() => decrypt('mauvais-format', 'ctx'));
+  assert.throws(() => decrypt(['v2', parts[1], parts[2], parts[3]].join('.'), 'ctx'));
+  const badData = Buffer.from(parts[3], 'base64url');
+  badData[0] ^= 0xff;
+  assert.throws(() => decrypt([parts[0], parts[1], parts[2], badData.toString('base64url')].join('.'), 'ctx'));
+
+  assert.equal(sha256('abc').length, 64);
+  assert.equal(sha256('abc'), sha256('abc'));
+  const t1 = randomToken(18);
+  const t2 = randomToken(18);
+  assert.notEqual(t1, t2);
+  assert.match(t1, /^[\w-]+$/);
+
+  assert.throws(() => checkNewPassword(undefined), /10 caractères/);
+  assert.throws(() => checkNewPassword('camille@exemple.org', { email: 'camille@exemple.org' }), /adresse/);
+  assert.equal(checkNewPassword('bob-velours-tramway', { name: 'Bob' }), 'bob-velours-tramway', 'prénom < 4 caractères toléré');
+
+  await assert.rejects(() => safeRequest('http://127.0.0.1:1/v1'), /réseau local/);
+  await assert.rejects(() => safeRequest('ftp://exemple.org/v1'), /http et https/);
+});
