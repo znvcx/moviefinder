@@ -312,7 +312,7 @@ const itemOfRow = (r) => {
   return { ...t, media: r.media, id: r.tmdb_id, ref: `${r.media === 'tv' ? 't' : 'm'}${r.tmdb_id}`, mark: markOf(r.seen === undefined ? null : r), markedAt: r.updated_at || r.added_at };
 };
 
-router.get('/library', (req, res) => {
+router.get('/library', async (req, res) => {
   const list = Object.hasOwn(LISTS, req.query.list) ? req.query.list : 'watchlist';
   const rows = q.all(
     `SELECT m.*, t.data FROM marks m JOIN titles t ON t.media = m.media AND t.tmdb_id = m.tmdb_id
@@ -320,7 +320,7 @@ router.get('/library', (req, res) => {
     req.user.id
   );
   const counts = Object.fromEntries(Object.entries(LISTS).map(([k, w]) => [k, q.one(`SELECT COUNT(*) AS n FROM marks m WHERE m.user_id = ? AND ${w}`, req.user.id).n]));
-  res.json({ list, counts, items: rows.map(itemOfRow) });
+  res.json({ list, counts, items: await filterForAge(rows.map(itemOfRow), req.user) });
 });
 
 /**

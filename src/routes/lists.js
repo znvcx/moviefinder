@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { q, uuid, now, tx } from '../db/index.js';
 import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { ensureTitle } from '../services/marks.js';
+import { filterForAge } from '../services/parental.js';
 import { parseMedia, parseId, itemOfRow } from './catalog.js';
 
 export const router = Router();
@@ -69,10 +70,10 @@ router.post('/', async (req, res) => {
   res.status(201).json({ list: listSummaries(req.user.id).find((l) => l.id === id) });
 });
 
-router.get('/:id', (req, res) => {
+router.get('/:id', async (req, res) => {
   const l = ownList(req.user, req.params.id);
   const share = q.one("SELECT token FROM shares WHERE user_id = ? AND kind = 'list' AND target = ?", req.user.id, l.uuid);
-  res.json({ id: l.uuid, name: l.name, createdAt: l.created_at, share: share?.token || null, items: listItems(l.id, req.user.id) });
+  res.json({ id: l.uuid, name: l.name, createdAt: l.created_at, share: share?.token || null, items: await filterForAge(listItems(l.id, req.user.id), req.user) });
 });
 
 router.patch('/:id', (req, res) => {

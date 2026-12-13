@@ -467,6 +467,10 @@ test('portail (SSO) : compte créé à la première visite, ancien compte rattac
 test('contrôle parental : un compte limité ne voit que des titres de son âge', async () => {
   const kid = ssoClient('enfant');
   await kid('GET', '/auth/me');
+  await kid('PUT', '/marks/movie/670', { watchlist: true });
+  await kid('PUT', '/marks/movie/129', { watchlist: true });
+  const kidList = (await kid('POST', '/lists', { name: 'Mes films', item: { media: 'movie', id: 670 } })).data.list;
+  await kid('PUT', `/lists/${kidList.id}/items/movie/129`);
   const id = (await admin('GET', '/admin/users?q=enfant')).data.users[0].id;
   assert.equal((await admin('PATCH', `/admin/users/${id}`, { maxAge: 7 })).status, 400);
   await admin('PATCH', `/admin/users/${id}`, { maxAge: 10 });
@@ -474,6 +478,10 @@ test('contrôle parental : un compte limité ne voit que des titres de son âge'
   assert.equal((await kid('PATCH', '/me', { maxAge: null })).data.user.maxAge, 10, 'la personne ne peut pas lever la limite');
   assert.equal((await kid('GET', '/title/movie/670')).status, 403, 'Old Boy (16 ans) est bloqué');
   assert.equal((await kid('GET', '/title/movie/129')).status, 200, 'Chihiro (tous publics) passe');
+  const lib = await kid('GET', '/library?list=watchlist');
+  assert.deepEqual(lib.data.items.map((i) => i.id), [129], 'la bibliothèque filtre par âge');
+  const listRes = await kid('GET', `/lists/${kidList.id}`);
+  assert.deepEqual(listRes.data.items.map((i) => i.id), [129], 'la liste personnelle filtre par âge');
   const s = done((await kid('POST', '/search', { prompt: 'Un film coréen', media: 'movie' })).data).search;
   assert.ok(!s.items.some((i) => [670, 496243, 290098].includes(i.id)), 'aucun titre classé au-dessus de 10 ans');
   const home = await kid('GET', '/home');

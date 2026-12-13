@@ -3,6 +3,7 @@ import { q } from '../db/index.js';
 import { HttpError, cleanText } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { runSearch, publicSearch } from '../reco/pipeline.js';
+import { filterForAge } from '../services/parental.js';
 import { mePayload } from './auth.js';
 
 export const router = Router();
@@ -79,10 +80,12 @@ export function feedbackOf(items, marks) {
   return f;
 }
 
-router.get('/:id', (req, res) => {
+router.get('/:id', async (req, res) => {
   const row = q.one('SELECT * FROM searches WHERE uuid = ? AND user_id = ?', String(req.params.id), req.user.id);
   if (!row) throw new HttpError(404, 'Cette recherche est introuvable.');
-  res.json(publicSearch(row, req.user.id));
+  const data = publicSearch(row, req.user.id);
+  data.items = await filterForAge(data.items, req.user);
+  res.json(data);
 });
 
 router.delete('/:id', (req, res) => {
