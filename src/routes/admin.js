@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { q, db } from '../db/index.js';
+import { q } from '../db/index.js';
 import { HttpError, cleanText, clamp } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { verifyPassword } from '../lib/crypto.js';
@@ -220,7 +220,7 @@ router.post('/backup', (req, res) => {
   rateLimit(`backup:${req.user.id}`, 10);
   confirmAdmin(req, req.body.password);
   const file = path.join(config.dataDir, `backup-${process.pid}-${Date.now()}.db`);
-  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  q.run('VACUUM INTO ?', file);
   fs.chmodSync(file, 0o600);
   console.log(`[base] Sauvegarde téléchargée par ${req.user.email}.`);
   const name = `moviefinder-${new Date().toISOString().slice(0, 10)}.db`;
