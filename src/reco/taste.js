@@ -1,4 +1,4 @@
-// Profil de goût : ce que la personne a adoré, aimé, détesté, vu ou mis de côté, résumé en affinités.
+// Profil de goût : les coups de cœur de la personne, ce qu'elle a aimé, détesté, vu ou mis de côté, résumé en affinités.
 import { q } from '../db/index.js';
 import { jsonParse, truncate } from '../lib/util.js';
 import { genreLabel } from '../tmdb/genres.js';

@@ -6,7 +6,7 @@ import { poster, openShare } from '../components.js';
 const TABS = [
   ['watchlist', 'À voir', 'Ta liste est vide. Ajoute des titres avec « À voir » depuis une recherche ou une fiche.'],
   ['seen', 'Vus', 'Aucun titre marqué comme vu pour le moment.'],
-  ['loved', 'Adorés', 'Tes coups de cœur apparaîtront ici. Ce sont eux qui comptent le plus dans tes suggestions.'],
+  ['loved', 'Coups de cœur', 'Tes coups de cœur apparaîtront ici. Ce sont eux qui comptent le plus dans tes suggestions.'],
   ['liked', 'Aimés', 'Rien ici pour le moment.'],
   ['disliked', 'Pas aimés', "Les titres que tu n'as pas aimés ou que tu as écartés. Ils ne te seront plus proposés."],
   ['listes', 'Mes listes', ''],
@@ -222,7 +222,7 @@ async function taste(box) {
     <section><h2 class="h-small">Pays</h2>${bars(t.countries, (x) => country(x.key))}</section>
     <section><h2 class="h-small">Époques</h2>${bars(t.decades, (x) => `Années ${String(x.key).slice(2)}`)}</section>
     <section><h2 class="h-small">Thèmes qui reviennent</h2><p>${t.keywords.map((k) => `<span class="chip chip-static">${esc(k)}</span>`).join('') || '<span class="muted small">Pas encore assez d’avis.</span>'}</p></section>
-    <p class="muted small">Calculé à partir de ${t.rated} avis et ${t.seen} titres vus. Les titres adorés comptent double, ceux que tu n'as pas aimés comptent contre. <a href="#/calibrer">Donner plus d'avis</a></p>
+    <p class="muted small">Calculé à partir de ${t.rated} avis et ${t.seen} titres vus. Tes coups de cœur comptent double, ceux que tu n'as pas aimés comptent contre. <a href="#/calibrer">Donner plus d'avis</a></p>
   </div>`;
   $('form', box).addEventListener('submit', async (e) => {
     e.preventDefault();

@@ -168,7 +168,7 @@ export function basicPitch(d, intent, profile) {
   let text = parts.length ? `${parts.join(', ')}.` : '';
   if (d.votes > 50) text += ` Noté ${String(d.vote).replace('.', ',')}/10 par ${d.votes.toLocaleString('fr-FR')} spectateurs.`;
   const loved = profile.lists.loved.find((m) => m.title && (m.title.genres || []).some((x) => d.genres.includes(x)));
-  if (loved) text += ` Dans la veine de ${loved.title.title}, que tu as adoré.`;
+  if (loved) text += ` Dans la veine de ${loved.title.title}, un de tes coups de cœur.`;
   return text.trim();
 }
 

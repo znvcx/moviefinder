@@ -45,7 +45,7 @@ export async function render(el) {
       <div class="calib-buttons">
         <button type="button" class="calib-btn dislike" data-choice="dislike">${icon('down')}<span>Pas aimé</span><kbd>←</kbd></button>
         <button type="button" class="calib-btn like" data-choice="like">${icon('up')}<span>Aimé</span><kbd>→</kbd></button>
-        <button type="button" class="calib-btn love" data-choice="love">${icon('hearted')}<span>Adoré</span><kbd>↑</kbd></button>
+        <button type="button" class="calib-btn love" data-choice="love">${icon('hearted')}<span>Coup de cœur</span><kbd>↑</kbd></button>
       </div>
       <div class="calib-neutral">
         <button type="button" class="calib-pass" data-choice="skip">${icon('right')}<span>Passer<small>pas vu, ou pas d'avis</small></span><kbd>↓</kbd></button>
@@ -79,7 +79,7 @@ export async function render(el) {
         (t, i) => `<article class="card${i === 0 ? ' is-top' : ''}" style="--depth:${i}" data-ref="${esc(t.ref)}" ${i === 0 ? 'tabindex="0" aria-label="' + esc(`${t.title}, ${years(t)}`) + '"' : 'aria-hidden="true"'}>
           <img src="${img(t.poster, 'w500')}" alt="" draggable="false">
           <div class="card-cap"><b>${esc(t.title)}</b><small>${esc(years(t))} ${t.media === 'tv' ? 'série' : 'film'}${t.genres[0] ? `, ${esc(genre(t.genres[0]).toLowerCase())}` : ''}</small></div>
-          <span class="stamp stamp-like">Aimé</span><span class="stamp stamp-dislike">Pas aimé</span><span class="stamp stamp-love">Adoré</span><span class="stamp stamp-skip">Passé</span><span class="stamp stamp-seen">Vu</span>
+          <span class="stamp stamp-like">Aimé</span><span class="stamp stamp-dislike">Pas aimé</span><span class="stamp stamp-love">Coup de cœur</span><span class="stamp stamp-skip">Passé</span><span class="stamp stamp-seen">Vu</span>
         </article>`
       )
       .reverse()

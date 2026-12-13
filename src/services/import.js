@@ -61,7 +61,7 @@ const pick = (rec, names) => {
 
 // ---------------------------------------------------------------- avis
 
-/** Note sur une échelle quelconque → avis MovieFinder : 2 adoré, 1 aimé, -1 pas aimé, null sans avis. */
+/** Note sur une échelle quelconque → avis MovieFinder : 2 coup de cœur, 1 aimé, -1 pas aimé, null sans avis. */
 export function ratingFrom(value, scale) {
   const v = Number(String(value).replace(',', '.'));
   if (!Number.isFinite(v) || v <= 0 || !scale) return null;

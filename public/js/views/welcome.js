@@ -1,5 +1,5 @@
 // Premiers pas : on touche les titres vus et aimés dans une grille d'affiches connues.
-// Un toucher = aimé, un deuxième = adoré, un troisième = on retire.
+// Un toucher = aimé, un deuxième = coup de cœur, un troisième = on retire.
 import { api } from '../api.js';
 import { state, go } from '../state.js';
 import { esc, img, icon, $, years, debounce, toast, toastError } from '../ui.js';
@@ -8,7 +8,7 @@ const GOAL = 5;
 const NEXT = { undefined: 1, 1: 2, 2: undefined };
 
 export async function render(el) {
-  const picks = new Map(); // ref → 1 (aimé) | 2 (adoré)
+  const picks = new Map(); // ref → 1 (aimé) | 2 (coup de cœur)
   const known = new Set();
   let page = 0;
   let busy = false;

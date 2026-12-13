@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS titles (
 );
 
 -- Ce que chaque personne a vu, aimé, détesté, veut voir ou a écarté.
--- rating : 2 = adoré, 1 = aimé, -1 = pas aimé, NULL = pas d'avis.
+-- rating : 2 = coup de cœur, 1 = aimé, -1 = pas aimé, NULL = pas d'avis.
 CREATE TABLE IF NOT EXISTS marks (
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   media       TEXT NOT NULL,

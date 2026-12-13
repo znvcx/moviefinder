@@ -227,7 +227,7 @@ test("recherche IA : titres inventés écartés, contraintes appliquées, unique
   assert.match(llmCalls[0].user, /"""Une romance coréenne récente et originale"""/);
 });
 
-test('avis : un titre adoré nourrit le profil et ne revient plus dans les résultats', async () => {
+test('avis : un coup de cœur nourrit le profil et ne revient plus dans les résultats', async () => {
   const s1 = done((await member('POST', '/search', { prompt: 'Une romance coréenne récente' })).data).search;
   const first = s1.items[0];
   const m = await member('PUT', `/marks/${first.media}/${first.id}`, { rating: 2 });
@@ -674,10 +674,10 @@ test('addon Stremio : « à voir » et avis donnés depuis la fiche Stremio', as
   const seen = await (await fetch(list[1].externalUrl)).text();
   assert.match(seen, /Noté comme vu/);
   const loved = /href="([^"]*\/rate\?v=2)"/.exec(seen)[1].replace(/&amp;/g, '&');
-  assert.match(await (await fetch(loved)).text(), /Noté : adoré/);
+  assert.match(await (await fetch(loved)).text(), /Noté : coup de cœur/);
   const mark = (await s('GET', '/title/movie/496243')).data.mark;
   assert.deepEqual([mark.seen, mark.rating, mark.watchlist], [true, 2, false]);
-  assert.match((await streams())[1].description, /Vu · Adoré/);
+  assert.match((await streams())[1].description, /Vu · Coup de cœur/);
 
   // Épisode d'une série : l'identifiant porte saison et épisode.
   assert.equal((await (await fetch(`${root}stream/series/tt0001396:1:2.json`)).json()).streams.length, 2);

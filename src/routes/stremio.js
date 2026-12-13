@@ -375,7 +375,7 @@ router.get('/:token/catalog/:type/:id/:extra.json', catalog);
 // ---------------------------------------------------------------- actions sur les fiches Stremio
 
 const RATINGS = [
-  [2, 'Adoré'],
+  [2, 'Coup de cœur'],
   [1, 'Aimé'],
   [-1, 'Pas aimé'],
 ];

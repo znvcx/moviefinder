@@ -9,7 +9,7 @@ export const titleHref = (t) => `#/t/${t.media}/${t.id}`;
 export function poster(t, { size = 'w342', caption = true } = {}) {
   const m = markFor(t);
   const badges = [
-    m?.rating === 2 ? `<span class="badge badge-love" title="Adoré">${icon('hearted')}</span>` : '',
+    m?.rating === 2 ? `<span class="badge badge-love" title="Coup de cœur">${icon('hearted')}</span>` : '',
     m?.rating === 1 ? `<span class="badge" title="Aimé">${icon('up')}</span>` : '',
     m?.seen && !m?.rating ? `<span class="badge" title="Vu">${icon('eye')}</span>` : '',
     m?.watchlist ? `<span class="badge badge-lamp" title="À voir">${icon('bookmarked')}</span>` : '',
@@ -47,7 +47,7 @@ export function bindRows(root) {
 const ACTIONS = {
   watchlist: { label: (m) => (m?.watchlist ? 'Dans ta liste' : 'À voir'), icon: (m) => (m?.watchlist ? 'bookmarked' : 'bookmark'), on: (m) => !!m?.watchlist, body: (m) => ({ watchlist: !m?.watchlist }) },
   seen: { label: (m) => (m?.seen ? 'Vu' : 'Déjà vu'), icon: (m) => (m?.seen ? 'seen' : 'eye'), on: (m) => !!m?.seen, body: (m) => ({ seen: !m?.seen }) },
-  love: { label: () => 'Adoré', icon: (m) => (m?.rating === 2 ? 'hearted' : 'heart'), on: (m) => m?.rating === 2, body: (m) => ({ rating: m?.rating === 2 ? null : 2 }) },
+  love: { label: () => 'Coup de cœur', icon: (m) => (m?.rating === 2 ? 'hearted' : 'heart'), on: (m) => m?.rating === 2, body: (m) => ({ rating: m?.rating === 2 ? null : 2 }) },
   like: { label: () => 'Aimé', icon: () => 'up', on: (m) => m?.rating === 1, body: (m) => ({ rating: m?.rating === 1 ? null : 1 }) },
   dislike: { label: () => 'Pas aimé', icon: () => 'down', on: (m) => m?.rating === -1, body: (m) => ({ rating: m?.rating === -1 ? null : -1 }) },
   hide: { label: (m) => (m?.hidden ? 'Écarté' : 'Pas pour moi'), icon: () => 'x', on: (m) => !!m?.hidden, body: (m) => ({ hidden: !m?.hidden }) },
