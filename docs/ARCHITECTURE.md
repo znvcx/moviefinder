@@ -10,7 +10,7 @@ Express 5 ─ routes/        auth, catalog, search, me, lists, shares, stremio, 
    │        reco/           intent → retrieve → rank → pipeline
    │        tmdb/           client (cache SQLite), api, normalize, genres, countries, certs, providers
    │        llm/            fournisseurs (Anthropic, OpenAI et compatibles, Gemini)
-   │        services/       réglages de l'instance, moteurs IA, quotas, avis (marks), import, contrôle parental
+   │        services/       réglages de l'instance, moteurs IA, quotas, avis (marks), import, contrôle parental, jeton Stremio
    ▼
 SQLite (node:sqlite, WAL) ─ users, sessions, settings, ai_engines, titles, marks, searches, usage, cache, lists, list_items, shares, reset_tokens
 ```
