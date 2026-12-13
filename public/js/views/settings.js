@@ -115,6 +115,9 @@ export async function render(el) {
     <section class="panel" id="stremio">
       <h2>Dans Stremio</h2>
       <p class="muted">Installe MovieFinder comme addon Stremio : tes suggestions « pour toi », ta liste « à voir », tes listes et ta dernière recherche apparaissent en rangées sur l'accueil de Stremio. Sur la fiche d'un titre, deux liens MovieFinder (« à voir », « je l'ai vu ») permettent de donner ton avis sans quitter Stremio. Une envie décrite dans la recherche de Stremio (« un thriller coréen pas trop violent ») est confiée à l'IA, comme ici ; un simple titre est laissé à Stremio et ne coûte rien.</p>
+      <p class="muted">Une seule télé pour plusieurs personnes ? Chacun peut ajouter son addon au même compte Stremio : le nom du compte MovieFinder s'affiche sur ses rangées. Connecte Stremio au compte de la télé avant d'installer, ou colle-y ton adresse.</p>
+      <label class="check"><input type="checkbox" data-stremio-search ${u.stremioSearch ? 'checked' : ''}><span>Recherche IA dans Stremio</span></label>
+      <p class="muted small">Stremio envoie ce que tu tapes à tous les addons installés : si plusieurs personnes gardent cette option sur la même télé, chaque envie lance une recherche par compte. Après un changement, réinstalle l'addon.</p>
       <div data-stremio aria-busy="true"></div>
     </section>
     <section class="panel" id="import">
@@ -152,6 +155,19 @@ export async function render(el) {
     try {
       state.me = await api.patch('/me', { social: box.checked });
       toast(box.checked ? 'Tu es visible pour les personnes qui ont aussi activé cette option.' : 'Tu n’es plus visible.');
+    } catch (err) {
+      box.checked = !box.checked;
+      toastError(err);
+    } finally {
+      box.disabled = false;
+    }
+  });
+  $('[data-stremio-search]', el).addEventListener('change', async (e) => {
+    const box = e.target;
+    box.disabled = true;
+    try {
+      state.me = await api.patch('/me', { stremioSearch: box.checked });
+      toast(`Recherche IA ${box.checked ? 'activée' : 'coupée'}. Réinstalle l'addon pour mettre Stremio à jour.`);
     } catch (err) {
       box.checked = !box.checked;
       toastError(err);

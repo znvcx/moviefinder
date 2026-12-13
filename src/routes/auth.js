@@ -41,6 +41,7 @@ export function mePayload(userId) {
       region: u.region,
       language: u.language,
       social: !!u.social,
+      stremioSearch: !!u.stremio_search,
       limits: userLimits(u),
       tasteNote: u.taste_note,
       calibrated: !!u.calibrated,

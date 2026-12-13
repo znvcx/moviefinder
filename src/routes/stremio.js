@@ -212,6 +212,8 @@ async function lastTyped(userId, key) {
  * et séries en même temps : une seule recherche est lancée, chacun en prend sa part. Elle rejoint l'historique.
  */
 async function stremioSearch(user, raw) {
+  // Coupée dans les réglages : vaut aussi pour un addon installé avant, qui propose encore la recherche.
+  if (!user.stremio_search) return [];
   const prompt = cleanText(raw, 600);
   const key = `${user.id}|search|${plain(prompt)}`;
   const known = peek(key);
@@ -242,8 +244,9 @@ const ROWS = [
   { id: 'last-search', name: 'Dernière recherche', types: ['movie', 'series'], get: lastSearch, maxAge: 300 },
   { id: 'gems', name: 'Pépites méconnues', types: ['movie'], ...homeRow('gems') },
 ];
-// Préfixe des noms de rangées : on reconnaît MovieFinder parmi les autres addons de l'accueil Stremio.
-const LABEL = (name) => `MF · ${name}`;
+// Plusieurs personnes peuvent installer leur addon sur un même compte Stremio (la télé du salon) : le nom de l'addon,
+// des rangées et des liens dit à qui ils sont.
+const addonName = (user) => `${getSetting('instanceName') || 'MovieFinder'} · ${user.name}`;
 const ROW_BY_ID = new Map(ROWS.map((r) => [`mf.${r.id}`, r]));
 const LIST_PREFIX = 'mf.list.';
 const SEARCH_ID = 'mf.search';
@@ -259,11 +262,12 @@ function sourceOf(id) {
 
 function manifest(user, req) {
   const instance = getSetting('instanceName') || 'MovieFinder';
+  const label = (name) => `${user.name} · ${name}`;
   const skip = [{ name: 'skip' }];
   const catalogs = [];
   for (const row of ROWS) {
     if (row.when && !row.when(user)) continue;
-    for (const type of row.types) catalogs.push({ type, id: `mf.${row.id}`, name: LABEL(row.name), extra: row.paged ? skip : [] });
+    for (const type of row.types) catalogs.push({ type, id: `mf.${row.id}`, name: label(row.name), extra: row.paged ? skip : [] });
   }
   // Listes personnelles : une rangée par liste et par type présent dans la liste.
   const lists = q.all(
@@ -272,18 +276,19 @@ function manifest(user, req) {
     user.id
   );
   for (const l of lists) {
-    if (l.movies) catalogs.push({ type: 'movie', id: LIST_PREFIX + l.uuid, name: LABEL(l.name), extra: skip });
-    if (l.shows) catalogs.push({ type: 'series', id: LIST_PREFIX + l.uuid, name: LABEL(l.name), extra: skip });
+    if (l.movies) catalogs.push({ type: 'movie', id: LIST_PREFIX + l.uuid, name: label(l.name), extra: skip });
+    if (l.shows) catalogs.push({ type: 'series', id: LIST_PREFIX + l.uuid, name: label(l.name), extra: skip });
   }
-  for (const type of ['movie', 'series']) catalogs.push({ type, id: SEARCH_ID, name: LABEL('Recherche'), extra: [{ name: 'search', isRequired: true }] });
+  if (user.stremio_search) for (const type of ['movie', 'series']) catalogs.push({ type, id: SEARCH_ID, name: label('Recherche'), extra: [{ name: 'search', isRequired: true }] });
 
-  // Un identifiant propre à l'instance : deux serveurs MovieFinder installés dans le même Stremio ne se confondent pas.
-  const origin = crypto.createHash('sha256').update(publicBase(req)).digest('hex').slice(0, 10);
+  // Un identifiant propre à l'instance et au compte : deux serveurs, ou deux personnes d'un même serveur, installés
+  // dans le même Stremio ne se confondent pas. Il ne change pas quand on renouvelle l'adresse.
+  const own = crypto.createHash('sha256').update(`${publicBase(req)}|${user.uuid}`).digest('hex').slice(0, 10);
   return {
-    id: `community.moviefinder.${origin}`,
+    id: `community.moviefinder.${own}`,
     version: pkg.version,
-    name: instance,
-    description: `Les suggestions de ${instance} : d'après tes goûts, ta liste « à voir », tes listes et tes recherches. Décris une envie dans la recherche de Stremio (« un thriller coréen pas trop violent ») pour la confier à l'IA.`,
+    name: addonName(user),
+    description: `Les suggestions de ${instance} pour ${user.name} : d'après tes goûts, ta liste « à voir », tes listes et tes recherches.${user.stremio_search ? " Décris une envie dans la recherche de Stremio (« un thriller coréen pas trop violent ») pour la confier à l'IA." : ''}`,
     logo: `${publicBase(req)}/favicon.svg`,
     resources: ['catalog', 'stream'],
     types: ['movie', 'series'],
@@ -395,7 +400,7 @@ router.get('/:token/stream/:type/:id.json', async (req, res) => {
   if (!t || (isLimited(user) && !(await filterForAge([t], user)).length)) return res.json({ streams: [], cacheMaxAge: 0 });
   const ref = refOf(t);
   const mark = markOf(q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, t.media, t.id));
-  const name = getSetting('instanceName') || 'MovieFinder';
+  const name = addonName(user);
   // description : versions récentes de Stremio ; title : les plus anciennes.
   const stream = (text, externalUrl) => ({ name, description: text, title: text, externalUrl });
   const streams = [

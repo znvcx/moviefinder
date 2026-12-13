@@ -45,6 +45,8 @@ addColumn('users', 'stremio_token', 'TEXT');
 addColumn('users', 'stremio_token_enc', 'TEXT');
 // Dernière visite de Stremio (à 5 minutes près), affichée dans les réglages.
 addColumn('users', 'stremio_used_at', 'TEXT');
+// La recherche de Stremio est-elle confiée à l'IA pour ce compte ? Activé par défaut.
+addColumn('users', 'stremio_search', 'INTEGER NOT NULL DEFAULT 1');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_stremio ON users (stremio_token) WHERE stremio_token IS NOT NULL');
 // Sessions : appareil (navigateur et système), dernière activité, et origine (« sso » : ouverte par le portail).
 addColumn('sessions', 'device', "TEXT NOT NULL DEFAULT ''");

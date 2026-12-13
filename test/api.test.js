@@ -589,6 +589,8 @@ test('addon Stremio : adresse secrète, rangées en identifiants IMDb, recherche
 
   const man = await get('manifest.json');
   assert.equal(man.status, 200);
+  const { name: person } = (await s('GET', '/auth/me')).data.user;
+  assert.ok(man.data.name.endsWith(` · ${person}`), "le nom de l'addon dit à qui il est");
   assert.equal(man.headers.get('access-control-allow-origin'), '*');
   assert.deepEqual(man.data.resources, ['catalog', 'stream']);
   const ids = man.data.catalogs.map((c) => `${c.type}/${c.id}`);
@@ -606,8 +608,8 @@ test('addon Stremio : adresse secrète, rangées en identifiants IMDb, recherche
   assert.equal((await get('catalog/movie/mf.watchlist/skip=100.json')).data.metas.length, 0);
   const list = { data: (await s('POST', '/lists', { name: 'Pour Noël' })).data.list };
   await s('PUT', `/lists/${list.data.id}/items/movie/496243`);
-  assert.ok((await get('manifest.json')).data.catalogs.some((c) => c.id === `mf.list.${list.data.id}` && c.name === 'MF · Pour Noël' && c.type === 'movie'));
-  assert.ok((await get('manifest.json')).data.catalogs.every((c) => c.name.startsWith('MF · ')), 'toutes les rangées commencent par MF');
+  assert.ok((await get('manifest.json')).data.catalogs.some((c) => c.id === `mf.list.${list.data.id}` && c.name === `${person} · Pour Noël` && c.type === 'movie'));
+  assert.ok((await get('manifest.json')).data.catalogs.every((c) => c.name.startsWith(`${person} · `)), 'toutes les rangées portent le nom du compte');
   assert.equal((await get(`catalog/movie/mf.list.${list.data.id}.json`)).data.metas[0].id, 'tt0496243');
   assert.equal((await get('catalog/movie/mf.for-you.json')).status, 200);
 
@@ -674,6 +676,17 @@ test('addon Stremio : « à voir » et avis donnés depuis la fiche Stremio', as
   assert.equal((await s('GET', '/me/stremio')).data.usedAt, null, 'Stremio ne s’est pas encore connecté');
   const man = await (await fetch(url)).json();
   assert.ok(man.resources.includes('stream'));
+  // Recherche IA : activée par défaut, coupée compte par compte, y compris pour un addon déjà installé.
+  assert.ok(man.catalogs.some((c) => c.id === 'mf.search'));
+  assert.equal((await s('PATCH', '/me', { stremioSearch: false })).data.user.stremioSearch, false);
+  assert.ok(!(await (await fetch(url)).json()).catalogs.some((c) => c.id === 'mf.search'));
+  assert.deepEqual((await (await fetch(`${root}catalog/movie/mf.search/search=un%20thriller%20coréen.json`)).json()).metas, []);
+  assert.equal((await s('PATCH', '/me', { stremioSearch: true })).data.user.stremioSearch, true);
+  // Deux personnes sur le même Stremio : deux addons distincts.
+  const other = ssoClient('colocataire');
+  const theirs = await (await fetch((await other('POST', '/me/stremio')).data.url)).json();
+  assert.notEqual(theirs.id, man.id);
+  assert.notEqual(theirs.name, man.name);
   assert.ok((await s('GET', '/me/stremio')).data.usedAt, 'le passage de Stremio est noté');
 
   const streams = async (id = 'tt0496243') => (await (await fetch(`${root}stream/movie/${id}.json`)).json()).streams;

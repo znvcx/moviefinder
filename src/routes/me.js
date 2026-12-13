@@ -32,7 +32,11 @@ router.patch('/', (req, res) => {
   }
   const social = b.social === undefined ? u.social : b.social ? 1 : 0;
   const limits = b.limits === undefined ? u.limits : JSON.stringify(sanitizeLimits(b.limits));
-  q.run('UPDATE users SET name = ?, region = ?, language = ?, taste_note = ?, calibrated = ?, providers = ?, social = ?, limits = ? WHERE id = ?', name, region, language, note, calibrated, providers, social, limits, u.id);
+  const stremioSearch = b.stremioSearch === undefined ? u.stremio_search : b.stremioSearch ? 1 : 0;
+  q.run(
+    'UPDATE users SET name = ?, region = ?, language = ?, taste_note = ?, calibrated = ?, providers = ?, social = ?, limits = ?, stremio_search = ? WHERE id = ?',
+    name, region, language, note, calibrated, providers, social, limits, stremioSearch, u.id
+  );
   res.json(mePayload(u.id));
 });
 
