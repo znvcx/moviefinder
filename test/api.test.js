@@ -770,9 +770,14 @@ test('listes et partages : isolation par utilisateur, partage de liste et révoc
 test('export authentifié, réimport sans écrasement, déconnexion et anti-CSRF', async () => {
   const u = ssoClient('exporteur');
   await u('PUT', '/marks/movie/129', { rating: 2 });
+  await u('POST', '/lists', { name: 'Favoris', item: { media: 'movie', id: 129 } });
+  await u('POST', '/lists', { name: 'Vide' });
   const exp = await u('GET', '/me/export');
   assert.equal(exp.status, 200);
   assert.ok(exp.data.marks.some((m) => m.tmdbId === 129));
+  const fav = exp.data.lists.find((l) => l.name === 'Favoris');
+  assert.ok(fav && fav.items.some((i) => i.tmdbId === 129 && i.media === 'movie' && i.title));
+  assert.deepEqual(exp.data.lists.find((l) => l.name === 'Vide')?.items, []);
   const reimp = await u('POST', '/me/import', { files: [{ name: 'export.json', text: JSON.stringify(exp.data) }] });
   const doneEv = reimp.data.find((e) => e.type === 'done');
   assert.equal(doneEv.stats.kept, exp.data.marks.length);

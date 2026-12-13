@@ -9,7 +9,6 @@ import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDe
 import { PROVIDERS } from '../llm/index.js';
 import { mePayload, validRegion, validLanguage } from './auth.js';
 import { readFiles, runImport, MAX_ENTRIES } from '../services/import.js';
-import { listSummaries, listItems } from './lists.js';
 import { stremioToken, renewStremioToken, disableStremio, manifestUrl } from '../services/stremio.js';
 
 export const router = Router();
@@ -173,12 +172,29 @@ router.get('/export', (req, res) => {
     `SELECT m.media, m.tmdb_id, m.seen, m.rating, m.watchlist, m.hidden, m.updated_at, t.data FROM marks m
      LEFT JOIN titles t ON t.media = m.media AND t.tmdb_id = m.tmdb_id WHERE m.user_id = ?`,
     req.user.id
-  ).map((m) => ({ media: m.media, tmdbId: m.tmdb_id, title: jsonParse(m.data, {}).title || null, year: jsonParse(m.data, {}).year || null, seen: !!m.seen, rating: m.rating, watchlist: !!m.watchlist, hidden: !!m.hidden, updatedAt: m.updated_at }));
-  const searches = q.all('SELECT prompt, created_at FROM searches WHERE user_id = ? ORDER BY id', req.user.id);
-  const lists = listSummaries(req.user.id).map((l) => {
-    const row = q.one('SELECT id FROM lists WHERE uuid = ?', l.id);
-    return { name: l.name, items: listItems(row.id, req.user.id).map((i) => ({ media: i.media, tmdbId: i.id, title: i.title, year: i.year, addedAt: i.markedAt })) };
+  ).map((m) => {
+    const t = jsonParse(m.data, {});
+    return { media: m.media, tmdbId: m.tmdb_id, title: t.title || null, year: t.year || null, seen: !!m.seen, rating: m.rating, watchlist: !!m.watchlist, hidden: !!m.hidden, updatedAt: m.updated_at };
   });
+  const searches = q.all('SELECT prompt, created_at FROM searches WHERE user_id = ? ORDER BY id', req.user.id);
+  const listRows = q.all('SELECT id, name FROM lists WHERE user_id = ? ORDER BY updated_at DESC', req.user.id);
+  const itemsByList = new Map();
+  if (listRows.length) {
+    const itemRows = q.all(
+      `SELECT i.list_id, i.media, i.tmdb_id, i.added_at, t.data FROM list_items i
+       JOIN lists l ON l.id = i.list_id
+       JOIN titles t ON t.media = i.media AND t.tmdb_id = i.tmdb_id
+       WHERE l.user_id = ? ORDER BY i.added_at DESC`,
+      req.user.id
+    );
+    for (const r of itemRows) {
+      const t = jsonParse(r.data, {});
+      let arr = itemsByList.get(r.list_id);
+      if (!arr) itemsByList.set(r.list_id, (arr = []));
+      arr.push({ media: r.media, tmdbId: r.tmdb_id, title: t.title, year: t.year, addedAt: r.added_at });
+    }
+  }
+  const lists = listRows.map((l) => ({ name: l.name, items: itemsByList.get(l.id) || [] }));
   res.set('Content-Disposition', 'attachment; filename="moviefinder-export.json"');
   res.json({ exportedAt: new Date().toISOString(), account: mePayload(req.user.id).user, marks, lists, searches });
 });
