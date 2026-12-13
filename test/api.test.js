@@ -465,6 +465,16 @@ test('portail (SSO) : compte créé à la première visite, ancien compte rattac
   assert.equal((await client()('POST', '/auth/login', { email: 'membre@example.org', password: 'motdepasse-solide-42' })).status, 200, 'le mot de passe marche toujours');
   assert.equal((await member('POST', '/me/password', { password: 'sans-ancien-mdp' })).status, 400);
   assert.equal((await client()('GET', '/auth/me', undefined, { headers: { ynh_user: '../x;y' } })).status, 401, 'identifiant invalide ignoré');
+
+  // Un compte portail suspendu ne conserve pas la session précédente du navigateur.
+  const blockedSso = client();
+  assert.equal((await blockedSso('GET', '/auth/me', undefined, { headers: { ynh_user: 'bloque' } })).status, 200);
+  const blockedUser = (await admin('GET', '/admin/users?q=bloque')).data.users[0];
+  await admin('PATCH', `/admin/users/${blockedUser.id}`, { disabled: true });
+  const other = client();
+  assert.equal((await other('GET', '/auth/me', undefined, { headers: { ynh_user: 'autre_sso' } })).status, 200);
+  assert.equal((await other('GET', '/auth/me', undefined, { headers: { ynh_user: 'bloque' } })).status, 401);
+  assert.equal((await other('GET', '/auth/me')).status, 401, 'session précédente fermée');
 });
 
 test('contrôle parental : un compte limité ne voit que des titres de son âge', async () => {

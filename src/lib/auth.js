@@ -98,6 +98,10 @@ export function loadUser(req, res, next) {
       if (token) q.run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
       createSession(res, u.id, 'sso');
       req.user = { ...u, session_via: 'sso' };
+    } else if (req.user) {
+      // Le compte annoncé par le portail est suspendu : ne pas garder la session précédente.
+      destroySession(req, res);
+      req.user = undefined;
     }
   }
   if (req.user && token && req.user.session_used && Date.now() - Date.parse(req.user.session_used.replace(' ', 'T') + 'Z') > 300_000) {
