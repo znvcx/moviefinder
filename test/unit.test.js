@@ -382,9 +382,16 @@ test('import : export MovieFinder, liste Letterboxd, CSV libre avec identifiants
 
   const lbList = readFiles([{
     name: 'ma-liste.csv',
-    text: 'Letterboxd list export v7\nDate,Name,URL\n2024-01-01,Mes choix,https://boxd.it/x\n\nPosition,Name,Year\n1,Parasite,2019\n',
+    text: 'Letterboxd list export v7\nDate,Name,URL\n2024-01-01,Mes choix,https://boxd.it/x\n\nPosition,Name,Year\n1,Parasite\u0000,2019\n2,,2020\n3,\u0000,\n',
   }]);
   assert.equal(lbList.lists.get('Mes choix').length, 1);
+  assert.equal(lbList.lists.get('Mes choix')[0].title, 'Parasite');
+
+  const lbEmpty = readFiles([{
+    name: 'vide.csv',
+    text: 'Letterboxd list export v7\nDate,Name,URL\n2024-01-01,Liste vide,https://boxd.it/y\n\nPosition,Name,Year\n1,,2020\n',
+  }]);
+  assert.equal(lbEmpty.lists.size, 0);
 
   const csv = readFiles([{
     name: 'libre.csv',

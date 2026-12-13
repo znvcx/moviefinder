@@ -133,7 +133,9 @@ export function readFiles(files) {
       const head = rows.findIndex((r, i) => i < at && norm(r[0]) === 'date' && r.some((c) => norm(c) === 'name'));
       const meta = head >= 0 ? records(rows.slice(head, at)) : [];
       const listName = cleanText(meta[0]?.name, 60) || cleanText(name.replace(/^.*\//, '').replace(/\.csv$/, ''), 60);
-      const items = records(rows.slice(at)).map((r) => ({ title: r.name, year: yearOf(r.year), media: 'movie' }));
+      const items = records(rows.slice(at))
+        .map((r) => ({ title: cleanText(r.name, 200), year: yearOf(r.year), media: 'movie' }))
+        .filter((i) => i.title);
       addList(listName, items);
       continue;
     }
