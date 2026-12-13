@@ -188,3 +188,15 @@ test('appareils : libellé lisible du navigateur', () => {
   assert.equal(deviceLabel('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36'), 'Chrome · Android');
   assert.equal(deviceLabel(''), 'Navigateur');
 });
+
+const { isPrivateIp, assertPublicUrl } = await import('../src/lib/net.js');
+
+test('SSRF : adresses privées et IPv6 spéciales refusées', async () => {
+  for (const ip of ['127.0.0.1', '10.0.0.1', '169.254.169.254', '::1', '::ffff:127.0.0.1', '::127.0.0.1', '64:ff9b:1::1', '2001::1', 'fc00::1']) {
+    assert.equal(isPrivateIp(ip), true, ip);
+  }
+  assert.equal(isPrivateIp('8.8.8.8'), false);
+  await assert.rejects(() => assertPublicUrl('ftp://exemple.org/v1'), /http et https/);
+  await assert.rejects(() => assertPublicUrl('http://[::127.0.0.1]/v1'), /réseau local/);
+  await assert.rejects(() => assertPublicUrl('http://127.0.0.1/v1'), /réseau local/);
+});

@@ -21,8 +21,10 @@ for (const [addr, prefix] of [
 ]) blocked.addSubnet(addr, prefix, 'ipv4');
 for (const [addr, prefix] of [
   // Les IPv4 encapsulées (::ffff:7f00:1 = 127.0.0.1) sont vérifiées d'office par BlockList contre les règles IPv4.
-  ['::', 127], // :: et ::1
+  ['::', 96], // ::, ::1 et IPv4-compatibles (::127.0.0.1)
   ['64:ff9b::', 96], // NAT64
+  ['64:ff9b:1::', 48], // NAT64 local
+  ['2001::', 32], // Teredo
   ['2002::', 16], // 6to4
   ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
 ]) blocked.addSubnet(addr, prefix, 'ipv6');
