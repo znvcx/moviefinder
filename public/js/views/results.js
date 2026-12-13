@@ -1,6 +1,6 @@
 import { api, ApiError } from '../api.js';
 import { state, go, replaceHash, markFor } from '../state.js';
-import { esc, img, icon, $, $$, genre, country, runtime, nf, toastError } from '../ui.js';
+import { esc, img, icon, $, $$, genre, country, runtime, nf } from '../ui.js';
 import { marks, meter, openTrailer, ambient, titleHref, openShare } from '../components.js';
 import { startSearch } from './home.js';
 

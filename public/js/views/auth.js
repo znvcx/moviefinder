@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { esc, img, $, toastError, wordmark } from '../ui.js';
+import { esc, img, $, wordmark } from '../ui.js';
 
 const EXAMPLES = [
   'Une romance coréenne récente, originale, où les deux se retrouvent des années plus tard',

@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { state, go } from '../state.js';
-import { esc, img, icon, $, genre, runtime, country, vote, toastError } from '../ui.js';
+import { esc, img, icon, $, genre, runtime, country, vote } from '../ui.js';
 import { row, bindRows, openTrailer, ambient, titleHref, marks } from '../components.js';
 
 const PLACEHOLDERS = [

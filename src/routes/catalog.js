@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { q, now } from '../db/index.js';
+import { q } from '../db/index.js';
 import { HttpError, jsonParse, cleanText, pool } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { getDetails, trending, recommendationsOf, discover, topRated, popular, person, quickSearch, collection, upcoming } from '../tmdb/api.js';
