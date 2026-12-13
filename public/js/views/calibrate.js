@@ -33,6 +33,7 @@ export async function render(el) {
   let round = 1;
   let queue = [];
   let count = 0;
+  let refilling = false;
   const skipped = loadSkipped();
   const shown = new Set();
   el.innerHTML = `<div class="page calib">
@@ -57,15 +58,23 @@ export async function render(el) {
   const deck = $('.deck', el);
 
   async function refill() {
-    const { items } = await api.get(`/calibrate?round=${round++}`);
-    for (const i of items) {
-      if (skipped.has(i.ref) || shown.has(i.ref)) continue;
-      shown.add(i.ref);
-      queue.push(i);
+    if (refilling || round > 5) return;
+    refilling = true;
+    try {
+      while (round <= 5) {
+        const { items } = await api.get(`/calibrate?round=${round++}`);
+        for (const i of items) {
+          if (skipped.has(i.ref) || shown.has(i.ref)) continue;
+          shown.add(i.ref);
+          queue.push(i);
+        }
+        // Une manche entièrement déjà passée : on essaie la suivante (le serveur en propose cinq).
+        if (queue.length || !items.length) break;
+      }
+      paint();
+    } finally {
+      refilling = false;
     }
-    // Une manche entièrement déjà passée : on essaie la suivante (le serveur en propose cinq).
-    if (!queue.length && items.length && round <= 5) return refill();
-    paint();
   }
 
   function paint() {
