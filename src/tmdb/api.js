@@ -158,8 +158,8 @@ export async function quickSearch(query, language = 'fr-FR') {
   const data = await tmdb('/search/multi', { query, language, include_adult: false }, DAY);
   return (data.results || [])
     .slice(0, 12)
-    .map((r) => (r.media_type === 'person' ? { media: 'person', id: r.id, title: r.name, poster: r.profile_path, dept: r.known_for_department } : card(r)))
-    .filter((r) => r.media === 'person' || r.media === 'movie' || r.media === 'tv');
+    .filter((r) => r.media_type === 'person' || r.media_type === 'movie' || r.media_type === 'tv')
+    .map((r) => (r.media_type === 'person' ? { media: 'person', id: r.id, title: r.name, poster: r.profile_path, dept: r.known_for_department } : card(r)));
 }
 
 /** Saga d'un film : tous ses volets, dans l'ordre de sortie. */

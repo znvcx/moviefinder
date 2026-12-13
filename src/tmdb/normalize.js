@@ -58,13 +58,13 @@ function certificationOf(d, media, region) {
   const pick = (list, get) => {
     for (const country of [region, 'US']) {
       const entry = list?.find((r) => r.iso_3166_1 === country);
-      const cert = entry && get(entry);
+      const cert = entry && String(get(entry) || '').trim();
       if (cert) return { cert, country };
     }
     return { cert: null, country: null };
   };
   return media === 'movie'
-    ? pick(d.release_dates?.results, (r) => r.release_dates?.find((x) => x.certification)?.certification)
+    ? pick(d.release_dates?.results, (r) => r.release_dates?.find((x) => x.certification?.trim())?.certification)
     : pick(d.content_ratings?.results, (r) => r.rating);
 }
 

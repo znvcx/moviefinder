@@ -355,6 +355,56 @@ test('normalisation TMDB : ref, details et stored', () => {
   assert.equal(s.recommendations, undefined);
   assert.equal(s.providers, undefined);
   assert.equal(s.trailer, undefined);
+
+  const blankCert = details({
+    id: 56,
+    title: 'Certificat vide',
+    release_dates: {
+      results: [
+        { iso_3166_1: 'FR', release_dates: [{ certification: '   ' }] },
+        { iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] },
+      ],
+    },
+  }, 'movie', { region: 'FR' });
+  assert.equal(blankCert.certification, 'PG-13');
+  assert.equal(blankCert.certCountry, 'US');
+
+  const blankTvCert = details({
+    id: 57,
+    name: 'Série sans date',
+    content_ratings: {
+      results: [
+        { iso_3166_1: 'FR', rating: '  ' },
+        { iso_3166_1: 'US', rating: 'TV-14' },
+      ],
+    },
+  }, 'tv', { region: 'FR' });
+  assert.equal(blankTvCert.year, null);
+  assert.equal(blankTvCert.certification, 'TV-14');
+  assert.equal(blankTvCert.certCountry, 'US');
+});
+
+const { quickSearch } = await import('../src/tmdb/api.js');
+const { setTmdbKey } = await import('../src/services/settings.js');
+
+test('quickSearch : écarte les collections et garde films, séries et personnes', async () => {
+  const realFetch = globalThis.fetch;
+  setTmdbKey('test-key');
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      results: [
+        { media_type: 'collection', id: 10, name: 'Star Wars Collection', poster_path: '/c.jpg' },
+        { media_type: 'movie', id: 11, title: 'Star Wars', release_date: '1977-05-25', poster_path: '/m.jpg' },
+        { media_type: 'tv', id: 12, name: 'Andor', first_air_date: '2022-09-21', poster_path: '/t.jpg' },
+        { media_type: 'person', id: 13, name: 'George Lucas', profile_path: '/p.jpg', known_for_department: 'Directing' },
+      ],
+    }), { status: 200 });
+    const res = await quickSearch('star wars-collection-test');
+    assert.deepEqual(res.map((r) => [r.media, r.id]), [['movie', 11], ['tv', 12], ['person', 13]]);
+  } finally {
+    globalThis.fetch = realFetch;
+    setTmdbKey(null);
+  }
 });
 
 test('contrôle parental : cas limites, adult et sans classification familiale', () => {
