@@ -132,7 +132,7 @@ app.use(
   express.static(config.publicDir, {
     maxAge: '1h',
     setHeaders: (res, file) => {
-      if (/\.(js|css|html)$/.test(file)) res.set('Cache-Control', 'no-cache');
+      if (/\.(js|css|html|json)$/.test(file)) res.set('Cache-Control', 'no-cache');
     },
   })
 );

@@ -145,8 +145,20 @@ q { quotes: '« ' ' »'; }
 
 main { min-height: 70vh; }
 main:focus { outline: none; }
-.foot { padding: 3rem var(--gutter) 2.5rem; color: var(--mist); font-size: var(--t-xs); display: grid; gap: 0.4rem; max-width: 720px; }
-.foot-tmdb { font: 800 1rem / 1 var(--display); letter-spacing: 0.06em; color: #90cea1; }
+.foot { margin-top: 3rem; padding: 2.5rem var(--gutter); border-top: 1px solid var(--line); color: var(--mist); font-size: var(--t-sm); display: grid; gap: 2rem; }
+.foot-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2rem 4rem; }
+.foot-brand { display: grid; gap: 0.75rem; justify-items: start; align-content: start; max-width: 22rem; }
+.foot .brand-name { display: inline; }
+.foot-nav { display: flex; flex-wrap: wrap; gap: 2rem 4rem; }
+.foot-nav h2 { font: 700 var(--t-md) / 1.2 var(--display); letter-spacing: 0.01em; color: var(--silver-hi); margin: 0 0 0.6rem; }
+.foot-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.foot-nav a { display: inline-block; padding: 0.25rem 0; color: var(--mist); text-decoration: none; }
+.foot-nav a:hover { color: var(--silver-hi); text-decoration: underline; text-underline-offset: 4px; }
+.foot-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); font-size: var(--t-xs); }
+.foot-bottom p { margin: 0; max-width: 72ch; }
+.foot-tmdb { font: 800 1rem / 1 var(--display); letter-spacing: 0.06em; color: #90cea1; margin-right: 0.4rem; }
+.foot-version { padding: 0.35em 0.9em; border: 1px solid var(--line-2); border-radius: 999px; color: var(--silver); text-decoration: none; font-variant-numeric: tabular-nums; }
+.foot-version:hover { border-color: var(--lamp); color: var(--lamp); }
 
 /* ---------------------------------------------------------------- boutons, champs, puces */
 .btn {
@@ -724,7 +736,6 @@ dialog.pop::backdrop { background: rgba(4, 3, 6, 0.7); backdrop-filter: blur(3px
 .shared-card.big .shared-title { font-size: clamp(2rem, 4vw, 3rem); }
 .shared-overview { color: var(--silver); font-size: var(--t-sm); }
 .shared-cta { display: grid; gap: 1rem; justify-items: start; padding: 1.5rem; border-radius: 16px; border: 1px solid rgba(246, 195, 106, 0.35); background: rgba(246, 195, 106, 0.06); }
-.shared .foot { padding-left: 0; padding-right: 0; }
 .auth-single { grid-template-columns: minmax(0, 420px); justify-content: center; min-height: 100vh; }
 .auth-single .brand { margin: 0 0 0.5rem; }
 
@@ -1006,6 +1017,14 @@ dialog.pop::backdrop { background: rgba(4, 3, 6, 0.7); backdrop-filter: blur(3px
 .credits a { text-decoration: none; }
 .credits a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .about-tmdb { display: grid; justify-items: center; gap: 0.5rem; margin-top: 1rem; color: var(--mist); font-size: var(--t-xs); }
+/* Change Logs : version et date à gauche, nouveautés à droite. */
+.log { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 0.75rem 2rem; padding: 2rem 0; border-top: 1px solid var(--line); }
+.log h2 { font: 700 var(--t-xl) / 1.15 var(--display); margin: 0; color: var(--silver-hi); }
+.log time { color: var(--mist); font-size: var(--t-sm); }
+.log header { align-self: start; }
+.log ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.5rem; }
+.log li::marker { color: var(--lamp); }
+@media (max-width: 560px) { .log { grid-template-columns: 1fr; } }
 .about-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 @media (max-width: 560px) {
   .about-flows > div { grid-template-columns: 1fr; }

@@ -1,0 +1,104 @@
+[
+  {
+    "version": null,
+    "date": "2026-12-13",
+    "changes": [
+      "Un nouveau pied de page et cette page Change Logs pour suivre les évolutions.",
+      "Plusieurs corrections sur l'affichage, les recherches, les listes et la sécurité.",
+      "Les réglages indiquent mieux quand un changement est en cours d'enregistrement.",
+      "Davantage de vérifications automatiques pour éviter les mauvaises surprises.",
+      "L'export de tes données est plus rapide.",
+      "Un peu de ménage en coulisses.",
+      "Import de tes fichiers plus fiable.",
+      "Affiner une recherche sans IA tient mieux compte de tes nouvelles demandes.",
+      "Comptes et recherche rapide : quelques corrections."
+    ]
+  },
+  {
+    "version": "0.2.4",
+    "date": "2026-12-13",
+    "changes": [
+      "Une page À propos pour comprendre comment fonctionne l'application.",
+      "Aides et libellés plus clairs, notamment pour le contrôle parental et les réglages de l'IA.",
+      "Meilleure accessibilité et meilleurs retours pendant les actions.",
+      "Calibrage, imports et listes plus fiables.",
+      "Pages plus rapides dans la bibliothèque.",
+      "Le contrôle parental s'applique aussi à tes listes et à ton historique.",
+      "Recherches plus robustes en cas de coupure ou d'indisponibilité.",
+      "Sécurité renforcée.",
+      "« Adoré » devient « Coup de cœur »."
+    ]
+  },
+  {
+    "version": "0.2.3",
+    "date": "2026-12-13",
+    "changes": [
+      "Version de maintenance."
+    ]
+  },
+  {
+    "version": "0.2.2",
+    "date": "2026-12-13",
+    "changes": [
+      "MovieFinder s'installe sur téléphone et ordinateur, comme une application."
+    ]
+  },
+  {
+    "version": "0.2.1",
+    "date": "2026-12-13",
+    "changes": [
+      "Les rangées MovieFinder se repèrent plus facilement dans Stremio."
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-12-13",
+    "changes": [
+      "Listes personnelles, partage et import de tes films déjà vus.",
+      "Connexion par le portail YunoHost, contrôle parental et mot de passe oublié.",
+      "Arrivée de l'extension Stremio."
+    ]
+  },
+  {
+    "version": "0.1.5",
+    "date": "2026-12-12",
+    "changes": [
+      "Affichage sur mobile revu écran par écran."
+    ]
+  },
+  {
+    "version": "0.1.4",
+    "date": "2026-12-12",
+    "changes": [
+      "Bandes-annonces réparées et grille des premiers pas mieux présentée."
+    ]
+  },
+  {
+    "version": "0.1.3",
+    "date": "2026-12-12",
+    "changes": [
+      "Après l'inscription, choisis les titres que tu as aimés dans une grille d'affiches."
+    ]
+  },
+  {
+    "version": "0.1.2",
+    "date": "2026-12-12",
+    "changes": [
+      "Pendant le calibrage, tu peux passer un titre ou l'indiquer vu sans donner d'avis."
+    ]
+  },
+  {
+    "version": "0.1.1",
+    "date": "2026-12-12",
+    "changes": [
+      "Meilleure prise en charge des modèles d'IA récents et petites corrections d'affichage."
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-12",
+    "changes": [
+      "Première version : décris ce que tu as envie de voir, MovieFinder le trouve."
+    ]
+  }
+]

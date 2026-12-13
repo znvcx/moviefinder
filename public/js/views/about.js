@@ -2,6 +2,7 @@
 // Lisible sans compte ; une personne connectée la voit dans la coque habituelle.
 import { state } from '../state.js';
 import { esc, icon, wordmark } from '../ui.js';
+import { footer } from '../footer.js';
 
 const REPO = 'https://github.com/znvcx/moviefinder';
 
@@ -45,7 +46,7 @@ function credits(version) {
     ['Texte', 'Schibsted Grotesk'],
     ['Serveur', 'Node.js, Express et SQLite'],
     ['Licence', out(`${REPO}/blob/main/LICENSE`, 'MIT, logiciel libre')],
-    ...(version ? [['Version', out(`${REPO}/releases`, esc(version))]] : []),
+    ...(version ? [['Version', `<a href="#/changelog">${esc(version)}</a>`]] : []),
   ];
   return `<dl class="credits">${rows.map(([role, name]) => `<div><dt>${role}</dt><dd>${name}</dd></div>`).join('')}</dl>`;
 }
@@ -90,9 +91,9 @@ export async function render(root) {
     </section>
   </div>`;
 
-  // Sans compte, pas de coque : la page apporte son en-tête.
+  // Sans compte, pas de coque : la page apporte son en-tête et son pied de page.
   root.innerHTML = state.me
     ? page
-    : `<header class="shared-top"><a class="brand" href="#/">${wordmark(name)}</a></header><main>${page}</main>`;
+    : `<header class="shared-top"><a class="brand" href="#/">${wordmark(name)}</a></header><main>${page}</main>${footer()}`;
   if (!state.me) window.scrollTo({ top: 0 });
 }

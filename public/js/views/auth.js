@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, img, $, wordmark } from '../ui.js';
+import { footer } from '../footer.js';
 
 const EXAMPLES = [
   'Une romance coréenne récente, originale, où les deux se retrouvent des années plus tard',
@@ -45,7 +46,8 @@ export async function render(root) {
           ${!canRegister ? '<p class="muted small">Les inscriptions sont fermées sur cette instance.</p>' : ''}
         </form>
       </div>
-    </div>`;
+    </div>
+    ${footer()}`;
 
   const form = $('.auth-card', root);
   const err = $('.form-error', form);

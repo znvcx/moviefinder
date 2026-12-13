@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, img, $, genre, country, runtime, years, wordmark, vote } from '../ui.js';
+import { footer } from '../footer.js';
 import { ambient } from '../components.js';
 
 const KIND = { search: 'une recherche', list: 'une liste', title: 'un titre' };
@@ -27,6 +28,7 @@ export async function render(root, token) {
   root.innerHTML = `<div class="shared"><header class="shared-top"><a class="brand" href="#/">${wordmark(state.about?.name || 'MovieFinder')}</a></header><main class="shared-main" aria-busy="true"></main></div>`;
   const main = $('.shared-main', root);
   if (!state.about) state.about = await api.get('/about').catch(() => null);
+  main.insertAdjacentHTML('afterend', footer());
   let d;
   try {
     d = await api.get(`/shared/${encodeURIComponent(token)}`);
@@ -52,8 +54,7 @@ export async function render(root, token) {
           ? `<a class="btn btn-lamp" href="#/">Revenir à MovieFinder</a>`
           : `<p>Décris le film ou la série que tu as envie de voir : MovieFinder trouve les titres qui y correspondent, d'après tes goûts.</p><a class="btn btn-lamp" href="#/">${state.about?.registration ? 'Créer un compte ou se connecter' : 'Se connecter'}</a>`
       }
-    </aside>
-    <footer class="foot"><span class="foot-tmdb">TMDB</span><p>Les données et images des films proviennent de TMDB. Ce produit utilise l'API de TMDB mais n'est ni approuvé ni certifié par TMDB.</p><p><a href="#/a-propos">À propos</a></p></footer>`;
+    </aside>`;
   const first = d.items.find((i) => i.backdrop);
   if (first) ambient(first.backdrop);
   return () => ambient(null);

@@ -18,6 +18,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addEntry, update } from '../changelog.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIR = path.join(ROOT, '.auto-improve');
@@ -122,6 +123,7 @@ Règles :
 9. Quand tu as fini, écris ${path.relative(ROOT, SUMMARY_FILE).replaceAll('\\', '/')} en français :
    - première ligne : le message de commit, au format « type(scope): message » (type parmi fix, feat, refactor, perf, test, docs, chore ; moins de 72 caractères). Si tu n'as rien modifié, écris « aucun changement ».
    - ensuite, au plus huit lignes : le problème, la correction, comment le vérifier.
+   - dernière ligne : « Changelog : » suivi d'une phrase non technique, assez vague, disant ce qui s'améliore pour la personne qui utilise l'application (au tutoiement, sans nom de fichier ni détail de faille). Ne modifie pas toi-même public/changelog.json.
 ${rule10}${task.sensitive ? `\n11. Zone SENSIBLE (sécurité, paiement ou chiffrement) : ne modifie que ce que tu peux prouver faux ou dangereux, par le plus petit changement possible. Au moindre doute, ${task.issue ? 'explique' : 'consigne'} au lieu de modifier.` : ''}`;
 }
 
@@ -525,11 +527,14 @@ ${failOutput}`);
             const lines0 = summary.split('\n');
             let subject = lines0[0]?.replace(/^[«"\s]+|[»"\s]+$/g, '') ?? '';
             if (!/^[a-z]+(\([^)]+\))?: .{3,}/.test(subject)) subject = `chore(auto): ${task.title.toLowerCase()}`;
-            const body = lines0.slice(1).join('\n').trim();
+            const isLog = (l) => /^\s*changelog\s*:/i.test(l);
+            const note = lines0.find(isLog)?.replace(/^[^:]*:/, '').trim();
+            const body = lines0.slice(1).filter((l) => !isLog(l)).join('\n').trim();
             const coAuthor = PROVIDER === 'agy'
               ? `Antigravity (${MODEL}) <noreply@antigravity.google>`
               : `Claude (${MODEL}) <noreply@anthropic.com>`;
             const message = `${subject}\n\n${body ? `${body}\n\n` : ''}${task.issue ? `Fixes #${task.issue}\n\n` : ''}Tâche automatique : ${task.id}\n\nCo-Authored-By: ${coAuthor}`;
+            update((releases) => addEntry(releases, note || 'Petites améliorations en coulisses.'));
             git('add', '-A');
             git('commit', '-m', message);
             outcome = 'commit';

@@ -7,3 +7,4 @@ Merci ! Quelques repères :
 - Pas d'étape de compilation : le code du navigateur est servi tel quel (modules JavaScript natifs). Pas de nouvelle dépendance sans bonne raison.
 - L'interface est en français, au tutoiement, sans tiret cadratin.
 - Tout ce qui vient de l'extérieur (TMDB, réponse d'un modèle, saisie) est échappé avant affichage (`esc()`), et validé côté serveur.
+- Chaque commit ajoute un résumé non technique à la page « Change Logs » : `node scripts/changelog.mjs "…"`, puis committe `public/changelog.json` avec le reste (règles dans `CLAUDE.md`).
