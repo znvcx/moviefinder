@@ -79,7 +79,8 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
   if (parentUuid && !parent) throw new HttpError(404, 'Recherche introuvable.');
   const chain = parent ? chainOf(parent.id, user.id) : [];
   const history = chain.map((r) => r.prompt);
-  const fullPrompt = [...history, mode === 'more' ? null : prompt].filter(Boolean).join('\nThen: ');
+  const rawFull = [...history, mode === 'more' ? null : prompt].filter(Boolean).join('\nThen: ');
+  const fullPrompt = rawFull.length > 1200 ? '…' + rawFull.slice(-1199) : rawFull;
   // Ce qui a déjà été montré dans ce fil n'est pas reproposé.
   const exclude = new Set(chain.flatMap((r) => (jsonParse(r.results, {}).items || []).map((i) => i.ref)));
 

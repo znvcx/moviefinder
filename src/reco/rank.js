@@ -3,7 +3,7 @@
 import { tasteScore } from './taste.js';
 import { genreLabel } from '../tmdb/genres.js';
 import { countryName } from './intent.js';
-import { truncate, cleanText, clamp } from '../lib/util.js';
+import { truncate, cleanText, clamp, promptText } from '../lib/util.js';
 import { ageAllowed } from '../tmdb/certs.js';
 
 /** Note bayésienne : un 9/10 sur 12 votes ne vaut pas un 8/10 sur 20 000. */
@@ -124,7 +124,7 @@ export function rankPrompt({ prompt, intent, profileText, lines, servicesText = 
     avoid: intent.avoid,
   };
   return [
-    `User request:\n"""${prompt}"""`,
+    `User request:\n"""${promptText(prompt)}"""`,
     `Plan: ${JSON.stringify(plan)}`,
     profileText ? `Taste profile:\n${profileText}` : '',
     servicesText ? `Their streaming subscriptions: ${servicesText}. At equal fit, prefer titles included in them.` : '',

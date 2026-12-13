@@ -32,6 +32,10 @@ export const cleanText = (v, max = 500) =>
     .trim()
     .slice(0, max);
 
+/** Texte utilisateur pour un prompt encadré par """ : sans sauts de ligne ni """. */
+export const promptText = (v, max = 1200) =>
+  cleanText(String(v ?? '').replace(/[\r\n]+/g, ' '), max).replace(/"{3,}/g, "'''");
+
 /** Exécute des tâches asynchrones avec au plus `limit` en parallèle ; garde l'ordre des résultats. */
 export async function pool(items, limit, fn) {
   const out = new Array(items.length);

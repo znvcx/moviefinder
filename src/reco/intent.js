@@ -2,7 +2,7 @@
 // ou, sans moteur IA, un analyseur de mots-clés en français et en anglais.
 import { GENRES, isGenre, genreLabel } from '../tmdb/genres.js';
 import { NATIONALITIES } from '../tmdb/countries.js';
-import { norm, cleanText, clamp } from '../lib/util.js';
+import { norm, cleanText, clamp, promptText } from '../lib/util.js';
 import { providersInText, MY_SERVICES_RE } from '../tmdb/providers.js';
 
 const GENRE_KEYS = Object.keys(GENRES);
@@ -61,7 +61,7 @@ export function intentPrompt({ prompt, previous, profileText, seenText, mediaHin
   if (profileText) parts.push(`User taste profile:\n${profileText}`);
   if (seenText) parts.push(`Already seen or disliked (do not suggest): ${seenText}`);
   if (mediaHint && mediaHint !== 'any') parts.push(`The user selected the "${mediaHint === 'tv' ? 'series' : 'films'}" filter in the interface.`);
-  parts.push(`User request:\n"""${prompt}"""`);
+  parts.push(`User request:\n"""${promptText(prompt)}"""`);
   return parts.join('\n\n');
 }
 
