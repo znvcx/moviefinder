@@ -5,6 +5,7 @@
   "projectRule": "Respecte docs/ARCHITECTURE.md : aucun build ni framework front (pas de React, Tailwind ou Bootstrap), requêtes SQLite paramétrées, isolation stricte par user_id, protection anti-CSRF (en-tête X-Requested-With / requireHeader), requêtes sortantes maîtrisées, clés API (TMDB et moteurs IA) chiffrées jamais renvoyées au navigateur. Code, textes et commentaires en français.",
   "maxChangedLines": 400,
   "maxFiles": 25,
+  "changelog": true,
   "protectedText": ".env*, .secret, data/, data-mock/, *.db/*.sqlite, public/icons/, public/fonts/, package-lock.json, package.json, src/db/schema.sql, src/db/index.js",
   "protected": [
     "^\\.env",
