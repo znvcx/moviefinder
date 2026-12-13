@@ -181,12 +181,15 @@ export async function render(el) {
   usersBox.addEventListener('change', async (e) => {
     const sel = e.target.closest('[data-age]');
     if (!sel) return;
+    sel.disabled = true;
     try {
       await api.patch(`/admin/users/${sel.closest('[data-id]').dataset.id}`, { maxAge: sel.value === '' ? null : Number(sel.value) });
       toast(sel.value === '' ? 'Contrôle parental retiré.' : `Ce compte ne verra plus que des titres conseillés jusqu'à ${sel.value} ans.`);
     } catch (err) {
       toastError(err);
       loadUsers($('[data-user-q]', el).value);
+    } finally {
+      sel.disabled = false;
     }
   });
   $('[data-user-q]', el).addEventListener('input', debounce((e) => loadUsers(e.target.value), 250));

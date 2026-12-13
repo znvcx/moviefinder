@@ -349,13 +349,20 @@ async function mountProviders(box) {
     status.textContent = n ? `${n} plateforme${n > 1 ? 's' : ''} choisie${n > 1 ? 's' : ''}.` : 'Aucune plateforme choisie.';
   };
   count();
-  box.onchange = async () => {
+  box.onchange = async (e) => {
+    const cb = e.target.closest('input[type=checkbox]');
+    if (!cb) return;
     const ids = $$('input:checked', box).map((i) => Number(i.value));
+    cb.disabled = true;
+    status.textContent = 'Enregistrement…';
     try {
       state.me = await api.patch('/me', { providers: ids });
-      count();
     } catch (err) {
+      cb.checked = !cb.checked;
       toastError(err);
+    } finally {
+      cb.disabled = false;
+      count();
     }
   };
 }
