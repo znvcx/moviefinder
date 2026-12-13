@@ -77,6 +77,9 @@ test('chiffrement lié au contexte', () => {
   assert.equal(decrypt(enc, 'ai_engine:1'), 'sk-abc');
   assert.throws(() => decrypt(enc, 'ai_engine:2'));
   assert.notEqual(encrypt('sk-abc', 'a'), encrypt('sk-abc', 'a'));
+  const [v, iv, tag, data] = enc.split('.');
+  const shortTag = Buffer.from(tag, 'base64url').subarray(0, 12).toString('base64url');
+  assert.throws(() => decrypt([v, iv, shortTag, data].join('.'), 'ai_engine:1'));
 });
 
 test('lecture du JSON renvoyé par les modèles', () => {
