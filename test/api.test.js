@@ -685,3 +685,25 @@ test('addon Stremio : « à voir » et avis donnés depuis la fiche Stremio', as
   assert.equal((await fetch(list[0].externalUrl.replace(/act\/m\d+/, 'act/x1'))).status, 404);
   assert.equal((await fetch(`${root}act/m496243/rate?v=5`)).status, 404, 'avis invalide');
 });
+
+test('recherche NDJSON : erreur dans le flux et annulation côté client', async () => {
+  const err = await member('POST', '/search', { prompt: 'Plus récent', mode: 'refine', parent: 'inexistant' });
+  assert.equal(err.status, 200);
+  const errEv = err.data.find((e) => e.type === 'error');
+  assert.equal(errEv?.status, 404);
+
+  const before = (await member('GET', '/search')).data.searches.length;
+  const ac = new AbortController();
+  const res = await fetch(base + '/search', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-moviefinder': '1', cookie: member.cookie() },
+    body: JSON.stringify({ prompt: 'Un film coréen annulé' }),
+    signal: ac.signal,
+  });
+  const reader = res.body.getReader();
+  await reader.read();
+  ac.abort();
+  await reader.cancel().catch(() => {});
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await member('GET', '/search')).data.searches.length, before, 'une recherche annulée ne doit pas être enregistrée');
+});

@@ -57,10 +57,14 @@ function chainOf(parentId, userId) {
 
 const engineLabel = (ai) => (ai.row?.label ? ai.row.label : `${providerName(ai.provider)} · ${ai.model}`);
 
+const checkAborted = (signal) => {
+  if (signal?.aborted) throw Object.assign(new Error('Recherche annulée.'), { aborted: true });
+};
+
 /**
  * mode : 'new' (nouvelle demande), 'refine' (affiner la précédente avec un message), 'more' (autres idées, même plan).
  */
-export async function runSearch({ user, prompt, media = 'any', parentUuid = null, mode = 'new', onEvent = () => {} }) {
+export async function runSearch({ user, prompt, media = 'any', parentUuid = null, mode = 'new', onEvent = () => {}, signal = null }) {
   const language = user.language || 'fr-FR';
   const region = user.region || 'FR';
   const profile = buildProfile(user.id, user.taste_note);
@@ -121,6 +125,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
     if (issue) notes.push(issue);
   }
   onEvent({ type: 'intent', intent: publicIntent(intent), chips: intentChips(intent) });
+  checkAborted(signal);
 
   // 2. Rassembler
   onEvent({ type: 'step', step: 'gather' });
@@ -128,6 +133,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
   const { reserve, ai, anchors } = await gather(intent, { language, region, maxAge, onProgress: () => onEvent({ type: 'progress', step: 'gather', done: ++pings }) });
   for (const a of anchors) exclude.add(`${a.media === 'tv' ? 't' : 'm'}${a.id}`);
   onEvent({ type: 'gathered', count: reserve.size, aiProposed: ai.proposed, aiVerified: ai.verified });
+  checkAborted(signal);
 
   // 3. Vérifier : fiches complètes des meilleurs candidats, contraintes dures appliquées sur données réelles.
   onEvent({ type: 'step', step: 'verify' });
@@ -151,6 +157,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
   }
   kept.sort((a, b) => b.s - a.s);
   const shortlist = kept.slice(0, RANK_LIST);
+  checkAborted(signal);
 
   // 4. Choisir
   onEvent({ type: 'step', step: 'curate' });
@@ -188,6 +195,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
   if (mine.length && !intent.providers.length && !followups.some((f) => /plateforme/i.test(f))) followups = ['Sur mes plateformes', ...followups].slice(0, 4);
 
   const items = picks.map(({ d, score, hook, pitch }) => resultItem(d, { score, hook, pitch, onMine: onMineOf(d, profile) }));
+  checkAborted(signal);
   const id = uuid();
   q.run(
     'INSERT INTO searches (uuid, user_id, parent_id, prompt, intent, results, engine, instance_ai) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',

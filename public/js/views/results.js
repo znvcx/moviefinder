@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { state, go, replaceHash, markFor } from '../state.js';
 import { esc, img, icon, $, $$, genre, country, runtime, nf, toastError } from '../ui.js';
 import { marks, meter, openTrailer, ambient, titleHref, openShare } from '../components.js';
@@ -57,47 +57,53 @@ export async function render(el, id) {
     const detail = $('.leader-detail', el);
     if (detail && step !== 'gather') detail.textContent = '';
   };
-  try {
-    await api.stream(
-      '/search',
-      { prompt: req.prompt, media: req.media, parent: req.parent, mode: req.mode },
-      (ev) => {
-        if (!alive) return;
-        if (ev.type === 'step') setStep(ev.step);
-        else if (ev.type === 'intent') {
-          const s = $('.res-summary', el);
-          s.textContent = ev.intent.summary;
-          s.hidden = !ev.intent.summary;
-          const chips = $('.chips', el);
-          chips.innerHTML = ev.chips.map((c) => `<li class="chip chip-static chip-${c.kind}">${esc(c.label)}</li>`).join('');
-          chips.hidden = !ev.chips.length;
-        } else if (ev.type === 'gathered') {
-          $('.leader-detail', el).textContent = `${nf(ev.count)} titres trouvés${ev.aiProposed ? `, dont ${ev.aiVerified} des ${ev.aiProposed} idées de l'IA vérifiées sur TMDB` : ''}.`;
-        } else if (ev.type === 'progress' && ev.step === 'verify') {
-          $('.leader-detail', el).textContent = `${ev.done} fiches complètes lues sur ${ev.total}.`;
-        } else if (ev.type === 'warning') {
-          const w = $('.res-warn', el);
-          w.textContent = ev.message;
-          w.hidden = false;
-        } else if (ev.type === 'done') {
-          state.me = ev.me;
-          replaceHash(`#/r/${ev.search.id}`);
-          paint(el, ev.search, { fresh: true });
-        } else if (ev.type === 'error') {
-          throw Object.assign(new Error(ev.message), { status: ev.status });
-        }
-      },
-      controller.signal
-    );
-  } catch (err) {
-    if (err.name === 'AbortError' || !alive) return;
-    $('.leader', el)?.remove();
-    el.querySelector('.res').insertAdjacentHTML(
-      'beforeend',
-      `<div class="empty"><h2>La recherche n'a pas abouti</h2><p>${esc(err.message)}</p><button class="btn btn-lamp" type="button" data-retry>Réessayer</button></div>`
-    );
-    $('[data-retry]', el).addEventListener('click', () => startSearch(req));
-  }
+  let finished = false;
+  (async () => {
+    try {
+      await api.stream(
+        '/search',
+        { prompt: req.prompt, media: req.media, parent: req.parent, mode: req.mode },
+        (ev) => {
+          if (!alive) return;
+          if (ev.type === 'step') setStep(ev.step);
+          else if (ev.type === 'intent') {
+            const s = $('.res-summary', el);
+            s.textContent = ev.intent.summary;
+            s.hidden = !ev.intent.summary;
+            const chips = $('.chips', el);
+            chips.innerHTML = ev.chips.map((c) => `<li class="chip chip-static chip-${c.kind}">${esc(c.label)}</li>`).join('');
+            chips.hidden = !ev.chips.length;
+          } else if (ev.type === 'gathered') {
+            $('.leader-detail', el).textContent = `${nf(ev.count)} titres trouvés${ev.aiProposed ? `, dont ${ev.aiVerified} des ${ev.aiProposed} idées de l'IA vérifiées sur TMDB` : ''}.`;
+          } else if (ev.type === 'progress' && ev.step === 'verify') {
+            $('.leader-detail', el).textContent = `${ev.done} fiches complètes lues sur ${ev.total}.`;
+          } else if (ev.type === 'warning') {
+            const w = $('.res-warn', el);
+            w.textContent = ev.message;
+            w.hidden = false;
+          } else if (ev.type === 'done') {
+            finished = true;
+            state.me = ev.me;
+            replaceHash(`#/r/${ev.search.id}`);
+            paint(el, ev.search, { fresh: true });
+          } else if (ev.type === 'error') {
+            finished = true;
+            throw new ApiError(ev.status, ev.message);
+          }
+        },
+        controller.signal
+      );
+      if (alive && !finished) throw new ApiError(0, 'La connexion a été interrompue avant la fin de la recherche.');
+    } catch (err) {
+      if (err.name === 'AbortError' || !alive) return;
+      $('.leader', el)?.remove();
+      el.querySelector('.res').insertAdjacentHTML(
+        'beforeend',
+        `<div class="empty"><h2>La recherche n'a pas abouti</h2><p>${esc(err.message)}</p><button class="btn btn-lamp" type="button" data-retry>Réessayer</button></div>`
+      );
+      $('[data-retry]', el).addEventListener('click', () => startSearch(req));
+    }
+  })();
   return () => {
     alive = false;
     controller?.abort();

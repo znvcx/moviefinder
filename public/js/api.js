@@ -38,20 +38,37 @@ async function stream(path, body, onEvent, signal) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = '';
+  const dispatch = (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    let ev;
+    try {
+      ev = JSON.parse(trimmed);
+    } catch {
+      return;
+    }
+    onEvent(ev);
+  };
   for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
+    let chunk;
+    try {
+      chunk = await reader.read();
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+      throw new ApiError(0, 'La connexion a été interrompue.');
+    }
+    const { value, done } = chunk;
+    if (done) {
+      buf += decoder.decode();
+      if (buf) dispatch(buf);
+      break;
+    }
     buf += decoder.decode(value, { stream: true });
     let nl;
     while ((nl = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, nl).trim();
+      const line = buf.slice(0, nl);
       buf = buf.slice(nl + 1);
-      if (!line) continue;
-      try {
-        onEvent(JSON.parse(line));
-      } catch (err) {
-        if (err instanceof ApiError) throw err;
-      }
+      dispatch(line);
     }
   }
 }
