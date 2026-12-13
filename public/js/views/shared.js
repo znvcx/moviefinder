@@ -53,7 +53,7 @@ export async function render(root, token) {
           : `<p>Décris le film ou la série que tu as envie de voir : MovieFinder trouve les titres qui y correspondent, d'après tes goûts.</p><a class="btn btn-lamp" href="#/">${state.about?.registration ? 'Créer un compte ou se connecter' : 'Se connecter'}</a>`
       }
     </aside>
-    <footer class="foot"><span class="foot-tmdb">TMDB</span><p>Les données et images des films proviennent de TMDB. Ce produit utilise l'API de TMDB mais n'est ni approuvé ni certifié par TMDB.</p></footer>`;
+    <footer class="foot"><span class="foot-tmdb">TMDB</span><p>Les données et images des films proviennent de TMDB. Ce produit utilise l'API de TMDB mais n'est ni approuvé ni certifié par TMDB.</p><p><a href="#/a-propos">À propos</a></p></footer>`;
   const first = d.items.find((i) => i.backdrop);
   if (first) ambient(first.backdrop);
   return () => ambient(null);

@@ -15,6 +15,7 @@ import * as settings from './views/settings.js';
 import * as admin from './views/admin.js';
 import * as shared from './views/shared.js';
 import * as reset from './views/reset.js';
+import * as about from './views/about.js';
 
 const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
@@ -29,12 +30,15 @@ const routes = [
   [/^#\/bienvenue$/, welcome, ''],
   [/^#\/reglages$/, settings, ''],
   [/^#\/admin$/, admin, ''],
+  [/^#\/a-propos$/, about, ''],
 ];
 const TITLE_RE = /^#\/t\/(movie|tv)\/(\d+)$/;
-// Pages lisibles sans compte : un partage, un lien de nouveau mot de passe.
+// Pages lisibles sans compte : un partage, un lien de nouveau mot de passe, « À propos ».
+// Le troisième champ garde la page dans la coque quand la personne est connectée.
 const PUBLIC = [
   [/^#\/partage\/([\w-]{10,40})$/, shared],
   [/^#\/nouveau-mot-de-passe\/([\w-]{10,60})$/, reset],
+  [/^#\/a-propos$/, about, true],
 ];
 
 const app = document.getElementById('app');
@@ -67,6 +71,7 @@ function shell() {
           <a role="menuitem" href="#/calibrer">${icon('cards')}Affiner mes goûts</a>
           <a role="menuitem" href="#/liste/gouts">${icon('heart')}Mon profil de goût</a>
           <a role="menuitem" href="#/reglages">${icon('gear')}Réglages</a>
+          <a role="menuitem" href="#/a-propos">${icon('info')}À propos</a>
           ${me.user.role === 'admin' ? `<a role="menuitem" href="#/admin">${icon('shield')}Administration</a>` : ''}
           ${
             me.user.sso
@@ -90,7 +95,7 @@ function shell() {
     <footer class="foot">
       <span class="foot-tmdb">TMDB</span>
       <p>Les données et images des films proviennent de TMDB. Ce produit utilise l'API de TMDB mais n'est ni approuvé ni certifié par TMDB.</p>
-      <p><a href="https://github.com/znvcx/moviefinder" rel="noopener" target="_blank">Code source</a> · v${esc(state.about.version)}</p>
+      <p><a href="#/a-propos">À propos</a> · <a href="https://github.com/znvcx/moviefinder" rel="noopener" target="_blank">Code source</a> · v${esc(state.about.version)}</p>
     </footer>`;
   bindShell();
 }
@@ -180,7 +185,7 @@ function bindQuick() {
 async function route() {
   const hash = location.hash || '#/';
   const pub = PUBLIC.find(([re]) => re.test(hash));
-  if (pub) {
+  if (pub && !(pub[2] && state.me)) {
     cleanup?.();
     currentKey = null;
     title.close();

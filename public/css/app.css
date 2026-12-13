@@ -978,3 +978,37 @@ dialog.pop::backdrop { background: rgba(4, 3, 6, 0.7); backdrop-filter: blur(3px
   .calib-head .lede { display: none; }
   .calib { --calib-chrome: 400px; padding-top: 0.75rem; }
 }
+
+/* ---------------------------------------------------------------- à propos */
+.about { max-width: 50rem; }
+.about-head { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.about-head .h-page { margin-bottom: 0; text-wrap: balance; }
+.about-sec { display: grid; gap: 1.25rem; padding: 2.5rem 0; border-top: 1px solid var(--line); }
+.about-sec > h2 { font: 700 var(--t-2xl) / 1.1 var(--display); }
+.about-sec p { max-width: 64ch; }
+/* Les étapes se suivent vraiment : un fil les relie, numéroté. */
+.about-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; }
+.about-steps li { counter-increment: step; position: relative; display: grid; gap: 0.25rem; padding: 0 0 1.5rem 3.5rem; }
+.about-steps li:last-child { padding-bottom: 0; }
+.about-steps li::before { content: counter(step); position: absolute; left: 0; top: -0.2rem; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; border: 2px solid var(--line-2); font: 800 var(--t-lg) / 1 var(--display); color: var(--lamp); }
+.about-steps li:not(:last-child)::after { content: ''; position: absolute; left: calc(1.125rem - 0.5px); top: 2.3rem; bottom: 0.45rem; width: 1px; background: var(--line-2); }
+.about-steps h3, .about-flows dt { font: 700 var(--t-lg) / 1.3 var(--display); color: var(--silver-hi); letter-spacing: 0.01em; }
+.about-flows { margin: 0; display: grid; }
+.about-flows > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 0.25rem 1.5rem; padding: 0.9rem 0; border-bottom: 1px solid var(--line); }
+.about-flows > div:first-child { padding-top: 0; }
+.about-flows dd { margin: 0; max-width: 56ch; }
+/* Le générique de fin : rôle à droite de l'axe, nom à gauche, comme au cinéma. */
+.about-generic { justify-items: center; text-align: center; padding-block: 3.5rem; }
+.credits { margin: 0; width: 100%; display: grid; gap: 0.7rem; }
+.credits > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: baseline; }
+.credits dt { text-align: right; color: var(--mist); font-size: var(--t-sm); }
+.credits dd { margin: 0; text-align: left; font: 700 var(--t-xl) / 1.15 var(--display); color: var(--silver-hi); letter-spacing: 0.01em; }
+.credits a { text-decoration: none; }
+.credits a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.about-tmdb { display: grid; justify-items: center; gap: 0.5rem; margin-top: 1rem; color: var(--mist); font-size: var(--t-xs); }
+.about-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+@media (max-width: 560px) {
+  .about-flows > div { grid-template-columns: 1fr; }
+  .credits > div { gap: 0.9rem; }
+  .credits dd { font-size: var(--t-lg); }
+}

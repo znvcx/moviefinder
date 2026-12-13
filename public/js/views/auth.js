@@ -24,6 +24,7 @@ export async function render(root) {
           <h1>Raconte le film que tu as envie de voir.</h1>
           <p class="lede">Décris-le avec tes mots. On cherche dans toute la base de TMDB les films et séries qui y correspondent vraiment, en tenant compte de ce que tu as déjà vu et aimé.</p>
           <p class="auth-example" aria-live="off">« <span data-example>${esc(EXAMPLES[0])}</span> »</p>
+          <p><a class="link" href="#/a-propos">Comment ça marche et ce que deviennent tes données</a></p>
         </div>
         <form class="auth-card" novalidate>
           ${

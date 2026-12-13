@@ -14,6 +14,7 @@ const SHELL = [
   'js/state.js',
   'js/ui.js',
   'js/unzip.js',
+  'js/views/about.js',
   'js/views/admin.js',
   'js/views/auth.js',
   'js/views/calibrate.js',

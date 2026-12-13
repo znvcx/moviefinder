@@ -51,6 +51,7 @@ export function timeAgo(s) {
 // ---------------------------------------------------------------- icônes (traits, 24×24)
 
 const P = {
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   play: '<path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/>',
   bookmark: '<path d="M6 3.5h12v17l-6-4-6 4z"/>',
