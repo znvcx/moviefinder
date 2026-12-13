@@ -124,6 +124,8 @@ export async function render(el) {
   el.querySelector('[data-form=profile]').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
+    const btn = f.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       const before = state.me.user.region;
       state.me = await api.patch('/me', { name: f.name.value, region: f.region.value, language: f.language.value });
@@ -132,11 +134,15 @@ export async function render(el) {
       if (state.me.user.region !== before) mountProviders($('[data-providers]', el));
     } catch (err) {
       toastError(err);
+    } finally {
+      btn.disabled = false;
     }
   });
   el.querySelector('[data-form=password]').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
+    const btn = f.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       const r = await api.post('/me/password', { current: f.current?.value, password: f.password.value });
       f.reset();
@@ -147,11 +153,15 @@ export async function render(el) {
       }
     } catch (err) {
       toastError(err);
+    } finally {
+      btn.disabled = false;
     }
   });
   $('[data-form=email]', el).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
+    const btn = f.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       const r = await api.post('/me/email', { email: f.email.value, current: f.current?.value });
       state.me = r;
@@ -159,30 +169,38 @@ export async function render(el) {
       render(el);
     } catch (err) {
       toastError(err);
+    } finally {
+      btn.disabled = false;
     }
   });
   $('[data-form=link]', el)?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
     if (!confirm('Reprendre ce compte ? Le compte actuel du portail y sera fondu.')) return;
+    const btn = f.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       state.me = await api.post('/me/link', { email: f.email.value, password: f.password.value });
       toast(`Compte repris : bon retour, ${state.me.user.name}.`);
       location.reload();
     } catch (err) {
       toastError(err);
+      btn.disabled = false;
     }
   });
   mountSessions($('[data-sessions]', el));
   el.querySelector('[data-form=delete]').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!confirm('Supprimer ton compte pour de bon ?')) return;
+    const btn = e.target.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       await api.del('/me', e.target.password ? { password: e.target.password.value } : { confirm: e.target.confirm.checked });
       location.hash = '#/';
       location.reload();
     } catch (err) {
       toastError(err);
+      btn.disabled = false;
     }
   });
   mountProviders($('[data-providers]', el));
@@ -225,7 +243,9 @@ async function mountSessions(box) {
   box.onclick = async (e) => {
       const one = e.target.closest('[data-out]');
       const all = e.target.closest('[data-out-all]');
-      if (!one && !all) return;
+      const btn = one || all;
+      if (!btn) return;
+      btn.disabled = true;
       try {
         if (one) await api.del(`/me/sessions/${one.closest('[data-id]').dataset.id}`);
         else await api.del('/me/sessions');
@@ -245,13 +265,19 @@ async function mountStremio(box, action) {
     data = action ? await action() : await api.get('/me/stremio');
   } catch (err) {
     toastError(err);
-    if (action) return;
+    if (action) {
+      $$('button:disabled', box).forEach((b) => (b.disabled = false));
+      return;
+    }
     data = { url: null };
   }
   box.removeAttribute('aria-busy');
   if (!data.url) {
     box.innerHTML = `<button type="button" class="btn btn-lamp" data-on>${icon('tv')}<span>Activer l'addon Stremio</span></button>`;
-    $('[data-on]', box).onclick = () => mountStremio(box, () => api.post('/me/stremio'));
+    $('[data-on]', box).onclick = (e) => {
+      e.currentTarget.disabled = true;
+      mountStremio(box, () => api.post('/me/stremio'));
+    };
     return;
   }
   const url = data.url;
@@ -281,11 +307,17 @@ async function mountStremio(box, action) {
       toast("Sélectionne l'adresse et copie-la.");
     }
   };
-  $('[data-renew]', box).onclick = () => {
-    if (confirm("Changer d'adresse ? L'addon déjà installé dans Stremio cessera de fonctionner : il faudra le réinstaller.")) mountStremio(box, () => api.post('/me/stremio'));
+  $('[data-renew]', box).onclick = (e) => {
+    if (confirm("Changer d'adresse ? L'addon déjà installé dans Stremio cessera de fonctionner : il faudra le réinstaller.")) {
+      e.currentTarget.disabled = true;
+      mountStremio(box, () => api.post('/me/stremio'));
+    }
   };
-  $('[data-off]', box).onclick = () => {
-    if (confirm("Désactiver l'addon ? Stremio n'affichera plus tes suggestions.")) mountStremio(box, () => api.del('/me/stremio'));
+  $('[data-off]', box).onclick = (e) => {
+    if (confirm("Désactiver l'addon ? Stremio n'affichera plus tes suggestions.")) {
+      e.currentTarget.disabled = true;
+      mountStremio(box, () => api.del('/me/stremio'));
+    }
   };
 }
 

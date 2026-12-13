@@ -23,12 +23,25 @@ export async function render(el) {
     const del = e.target.closest('[data-del]');
     if (del) {
       const li = del.closest('li');
-      await api.del(`/search/${li.dataset.id}`).catch(toastError);
-      li.remove();
+      del.disabled = true;
+      try {
+        await api.del(`/search/${li.dataset.id}`);
+        li.remove();
+      } catch (err) {
+        del.disabled = false;
+        toastError(err);
+      }
     }
-    if (e.target.closest('[data-clear]') && confirm('Effacer toutes tes recherches ? Tes avis sur les titres sont conservés.')) {
-      await api.del('/search').catch(toastError);
-      render(el);
+    const clear = e.target.closest('[data-clear]');
+    if (clear && confirm('Effacer toutes tes recherches ? Tes avis sur les titres sont conservés.')) {
+      clear.disabled = true;
+      try {
+        await api.del('/search');
+        render(el);
+      } catch (err) {
+        clear.disabled = false;
+        toastError(err);
+      }
     }
   };
   $('a', el)?.focus({ preventScroll: true });

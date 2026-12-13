@@ -113,15 +113,29 @@ export async function mountEngines(box, { base, engines, onChange = () => {} }) 
   box.addEventListener('click', async (ev) => {
     const li = ev.target.closest('[data-id]');
     const id = li?.dataset.id;
+    const def = ev.target.closest('[data-default]');
+    const del = ev.target.closest('[data-del]');
     if (ev.target.closest('[data-add]')) form();
     else if (ev.target.closest('[data-test]')) test(id);
     else if (ev.target.closest('[data-edit]')) form(list.find((x) => x.id === id));
-    else if (ev.target.closest('[data-default]')) {
-      await api.post(`${base}/${id}/default`).catch(toastError);
-      reload();
-    } else if (ev.target.closest('[data-del]') && confirm('Supprimer ce moteur et sa clé ?')) {
-      await api.del(`${base}/${id}`).catch(toastError);
-      reload();
+    else if (def) {
+      def.disabled = true;
+      try {
+        await api.post(`${base}/${id}/default`);
+        await reload();
+      } catch (err) {
+        def.disabled = false;
+        toastError(err);
+      }
+    } else if (del && confirm('Supprimer ce moteur et sa clé ?')) {
+      del.disabled = true;
+      try {
+        await api.del(`${base}/${id}`);
+        await reload();
+      } catch (err) {
+        del.disabled = false;
+        toastError(err);
+      }
     }
   });
   paint();

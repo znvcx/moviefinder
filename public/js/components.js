@@ -242,13 +242,16 @@ export async function openShare(kind, target, { onChange } = {}) {
     }
   });
   $('[data-native]', dlg)?.addEventListener('click', () => navigator.share({ url }).catch(() => {}));
-  $('[data-revoke]', dlg).addEventListener('click', async () => {
+  $('[data-revoke]', dlg).addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
     try {
       await api.del(`/shares/${token}`);
       onChange?.(null);
       dlg.close();
       toast('Le lien ne marche plus.');
     } catch (err) {
+      btn.disabled = false;
       toastError(err);
     }
   });
@@ -278,6 +281,8 @@ export function openListPicker(t, lists, { onChange } = {}) {
   });
   $('[data-new]', dlg).addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btn = e.target.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       const { list } = await api.post('/lists', { name: e.target.name.value, item: { media: t.media, id: t.id } });
       lists.unshift({ id: list.id, name: list.name, has: true });
@@ -287,6 +292,8 @@ export function openListPicker(t, lists, { onChange } = {}) {
       toast(`Ajouté à « ${list.name} ».`);
     } catch (err) {
       toastError(err);
+    } finally {
+      btn.disabled = false;
     }
   });
 }

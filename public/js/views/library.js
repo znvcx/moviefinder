@@ -104,11 +104,13 @@ function mountGrid(box, items, { empty, availability, removable = null }) {
       const b = e.target.closest('[data-remove]');
       if (!b) return;
       const it = items.find((i) => i.ref === b.dataset.remove);
+      b.disabled = true;
       try {
         await removable(it);
         items = items.filter((i) => i !== it);
         paint();
       } catch (err) {
+        b.disabled = false;
         toastError(err);
       }
     });
@@ -139,10 +141,13 @@ async function listsOverview(box) {
     }`;
   $('.lib-new', box).addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btn = e.target.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       const { list } = await api.post('/lists', { name: e.target.name.value });
       go(`#/liste/l/${list.id}`);
     } catch (err) {
+      btn.disabled = false;
       toastError(err);
     }
   });
@@ -185,13 +190,16 @@ async function customList(box, id) {
       toastError(err);
     }
   });
-  $('[data-delete]', box).addEventListener('click', async () => {
+  $('[data-delete]', box).addEventListener('click', async (e) => {
     if (!confirm(`Supprimer la liste « ${l.name} » ? Les titres restent dans tes avis.`)) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
     try {
       await api.del(`/lists/${l.id}`);
       toast('Liste supprimée.');
       go('#/liste/listes');
     } catch (err) {
+      btn.disabled = false;
       toastError(err);
     }
   });
@@ -227,11 +235,15 @@ async function taste(box) {
   </div>`;
   $('form', box).addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btn = e.target.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       state.me = await api.patch('/me', { tasteNote: e.target.note.value });
       toast('Tes goûts sont enregistrés. Ils comptent dès ta prochaine recherche.');
     } catch (err) {
       toastError(err);
+    } finally {
+      btn.disabled = false;
     }
   });
 }

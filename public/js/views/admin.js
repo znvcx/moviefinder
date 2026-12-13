@@ -109,6 +109,8 @@ export async function render(el) {
   $('[data-form=settings]', el).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
+    const btn = f.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       await api.patch('/admin/settings', {
         instanceName: f.instanceName.value,
@@ -123,6 +125,8 @@ export async function render(el) {
       toast('Réglages enregistrés.');
     } catch (err) {
       toastError(err);
+    } finally {
+      btn.disabled = false;
     }
   });
 
@@ -151,21 +155,26 @@ export async function render(el) {
   };
   usersBox.addEventListener('click', async (e) => {
     const tr = e.target.closest('[data-id]');
-    if (!tr) return;
+    const btn = e.target.closest('button');
+    if (!tr || !btn) return;
     const id = tr.dataset.id;
+    const role = e.target.closest('[data-role]');
+    const dis = e.target.closest('[data-disable]');
+    const reset = e.target.closest('[data-reset]');
+    const remove = e.target.closest('[data-remove]');
+    if (!role && !dis && !reset && !remove) return;
+    if (remove && !confirm('Supprimer ce compte et toutes ses données ?')) return;
+    btn.disabled = true;
     try {
-      const role = e.target.closest('[data-role]');
-      const dis = e.target.closest('[data-disable]');
-      if (e.target.closest('[data-reset]')) return resetLink(id, tr.querySelector('b').textContent);
+      if (reset) return await resetLink(id, tr.querySelector('b').textContent);
       if (role) await api.patch(`/admin/users/${id}`, { role: role.dataset.role });
       else if (dis) await api.patch(`/admin/users/${id}`, { disabled: dis.dataset.disable === '1' });
-      else if (e.target.closest('[data-remove]')) {
-        if (!confirm('Supprimer ce compte et toutes ses données ?')) return;
-        await api.del(`/admin/users/${id}`);
-      } else return;
+      else if (remove) await api.del(`/admin/users/${id}`);
       loadUsers($('[data-user-q]', el).value);
     } catch (err) {
       toastError(err);
+    } finally {
+      btn.disabled = false;
     }
   });
   usersBox.addEventListener('change', async (e) => {

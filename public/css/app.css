@@ -157,7 +157,7 @@ main:focus { outline: none; }
 }
 .btn:hover { background: rgba(218, 214, 228, 0.12); }
 .btn:active { transform: translateY(1px); }
-.btn:disabled { opacity: 0.55; cursor: progress; }
+.btn:disabled, .icon-btn:disabled, .link:disabled { opacity: 0.55; cursor: progress; }
 .btn-lamp { background: var(--lamp); border-color: var(--lamp); color: #22160a; }
 .btn-lamp:hover { background: #ffd385; }
 .btn-glass { background: rgba(18, 14, 26, 0.55); backdrop-filter: blur(8px); }
