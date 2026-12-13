@@ -38,7 +38,8 @@ const TASKS = JSON.parse(fs.readFileSync(path.join(HERE, 'tasks.json'), 'utf8'))
 // Réglages propres au projet : nom, fichier de contexte, fichiers protégés, vérifications, règles en plus.
 const CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8'));
 
-const DEFAULT_MODELS = { claude: 'sonnet', agy: 'gemini-4-hydrogen-medium' };
+const DEFAULT_MODELS = { claude: 'sonnet', agy: 'gemini-4-hydrogen-medium', codex: 'gpt-6.2-sol:medium' };
+const PROVIDER_NAMES = { claude: 'Claude', agy: 'Antigravity', codex: 'Codex' };
 const EFFORT = 'medium';
 const CLAUDE_TIMEOUT_MS = 45 * 60 * 1000;
 const MAX_CHANGED_LINES = CONFIG.maxChangedLines ?? 400;
@@ -54,7 +55,7 @@ const option = (name) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 
-const PROVIDER = option('provider') === 'agy' ? 'agy' : 'claude';
+const PROVIDER = Object.hasOwn(PROVIDER_NAMES, option('provider') ?? '') ? option('provider') : 'claude';
 const MODEL = (option('model') || '').trim() || DEFAULT_MODELS[PROVIDER];
 
 function resolveAgyBin() {
@@ -63,6 +64,26 @@ function resolveAgyBin() {
     if (fs.existsSync(candidate)) return candidate;
   }
   return 'agy';
+}
+
+function resolveCodexBin() {
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    const candidate = path.join(process.env.LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe');
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return 'codex';
+}
+
+function resolveProviderBin() {
+  if (PROVIDER === 'agy') return resolveAgyBin();
+  return PROVIDER === 'codex' ? resolveCodexBin() : 'claude';
+}
+
+// Un modèle Codex s'écrit « nom:effort ». Le bac à sable limite l'écriture au projet (.git exclu), sans réseau.
+function codexArgs() {
+  const [model, effort = EFFORT] = MODEL.split(':');
+  return ['exec', '--json', '--ephemeral', '--sandbox', 'workspace-write', '--model', model,
+    '-c', `model_reasoning_effort=${effort}`, '-c', 'approval_policy=never', '-'];
 }
 
 const say = (msg = '') => console.log(msg);
@@ -162,12 +183,47 @@ function extractUsageEntries(evt) {
   return [];
 }
 
+// Événements JSONL de `codex exec --json`.
+function handleCodexEvent(evt, write) {
+  const item = evt.item;
+  if (evt.type === 'item.completed' && item?.type === 'agent_message') write(`${item.text}\n`);
+  else if (evt.type === 'item.started' && item?.type === 'command_execution') write(`[outil] ${item.command}\n`);
+  else if (evt.type === 'item.completed' && item?.type === 'file_change') {
+    write(`[outil] fichiers : ${(item.changes || []).map((c) => c.path).join(', ')}\n`);
+  } else if (evt.type === 'turn.failed') write(`\nErreur : ${evt.error?.message || 'échec Codex'}\n`);
+  else if (evt.type === 'error') write(`\nAvertissement Codex : ${evt.message}\n`);
+  else if (evt.type === 'turn.completed' && evt.usage) {
+    // Chez OpenAI, le cache est compris dans l'entrée et la réflexion dans la sortie.
+    const u = evt.usage;
+    const cacheReadTokens = Number(u.cached_input_tokens) || 0;
+    const thinkingTokens = Number(u.reasoning_output_tokens) || 0;
+    const input = Number(u.input_tokens) || 0;
+    const output = Number(u.output_tokens) || 0;
+    const entry = {
+      provider: 'codex',
+      model: MODEL,
+      inputTokens: Math.max(0, input - cacheReadTokens),
+      outputTokens: Math.max(0, output - thinkingTokens),
+      thinkingTokens,
+      cacheReadTokens,
+      cacheCreationTokens: 0,
+      totalTokens: input + output,
+      costUsd: 0,
+    };
+    process.stdout.write(`\n__AIM_USAGE__ ${JSON.stringify({ entries: [entry] })}\n`);
+  }
+}
+
 function runClaude(prompt, logPath) {
   return new Promise((resolve) => {
-    const cmd = PROVIDER === 'agy' ? resolveAgyBin() : 'claude';
-    const cliArgs = PROVIDER === 'agy'
-      ? ['--model', MODEL, '--effort', EFFORT, '--dangerously-skip-permissions', '--output-format', 'stream-json', '-p', prompt]
-      : [
+    const cmd = resolveProviderBin();
+    let cliArgs;
+    if (PROVIDER === 'agy') {
+      cliArgs = ['--model', MODEL, '--effort', EFFORT, '--dangerously-skip-permissions', '--output-format', 'stream-json', '-p', prompt];
+    } else if (PROVIDER === 'codex') {
+      cliArgs = codexArgs();
+    } else {
+      cliArgs = [
         '-p',
         '--model', MODEL,
         '--effort', EFFORT,
@@ -178,10 +234,11 @@ function runClaude(prompt, logPath) {
         '--allowedTools',
         ['Read', 'Edit', 'Write', 'Grep', 'Glob', ...CONFIG.allowedBash.map((c) => `Bash(${c})`)].join(','),
       ];
+    }
     const out = fs.createWriteStream(logPath);
     const child = spawn(cmd, cliArgs, { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     const timer = setTimeout(() => {
-      say(`⏱ Délai dépassé : arrêt de ${PROVIDER === 'agy' ? 'Antigravity' : 'Claude'}.`);
+      say(`⏱ Délai dépassé : arrêt de ${PROVIDER_NAMES[PROVIDER]}.`);
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f']);
       else child.kill('SIGKILL');
     }, CLAUDE_TIMEOUT_MS);
@@ -200,6 +257,7 @@ function runClaude(prompt, logPath) {
         writeVisible(`${line}\n`);
         return;
       }
+      if (PROVIDER === 'codex') return handleCodexEvent(evt, writeVisible);
       if (PROVIDER === 'agy') {
         if (evt.event === 'step_update' && evt.step_update) {
           const su = evt.step_update;
@@ -455,13 +513,9 @@ async function main() {
   if (git('status', '--porcelain').trim()) {
     throw new Error('Des modifications non commitées existent : commite-les ou mets-les de côté, puis relance.');
   }
-  const binToCheck = PROVIDER === 'agy' ? resolveAgyBin() : 'claude';
-  if (spawnSync(binToCheck, ['--version'], { windowsHide: true }).status !== 0) {
-    throw new Error(
-      PROVIDER === 'agy'
-        ? 'La commande « agy » est introuvable (Antigravity CLI doit être installé et connecté).'
-        : 'La commande « claude » est introuvable (Claude Code doit être installé et connecté).',
-    );
+  if (spawnSync(resolveProviderBin(), ['--version'], { windowsHide: true }).status !== 0) {
+    const tool = { claude: 'Claude Code', agy: 'Antigravity CLI', codex: 'Codex CLI' }[PROVIDER];
+    throw new Error(`La commande « ${PROVIDER} » est introuvable (${tool} doit être installé et connecté).`);
   }
 
   fs.mkdirSync(LOG_DIR, { recursive: true });
@@ -498,7 +552,7 @@ async function main() {
     say('');
 
     if (code !== 0) {
-      detail = `${PROVIDER === 'agy' ? 'Antigravity' : 'Claude'} (${MODEL}) s'est terminé avec le code ${code}.`;
+      detail = `${PROVIDER_NAMES[PROVIDER]} (${MODEL}) s'est terminé avec le code ${code}.`;
       rollback(startHead);
     } else {
       const files = changedFiles().filter((f) => !f.startsWith('.auto-improve/'));
@@ -552,9 +606,8 @@ ${failOutput}`);
             const isLog = (l) => /^\s*changelog\s*:/i.test(l);
             const note = lines0.find(isLog)?.replace(/^[^:]*:/, '').trim();
             const body = lines0.slice(1).filter((l) => !isLog(l)).join('\n').trim();
-            const coAuthor = PROVIDER === 'agy'
-              ? `Antigravity (${MODEL}) <noreply@antigravity.google>`
-              : `Claude (${MODEL}) <noreply@anthropic.com>`;
+            const email = { claude: 'noreply@anthropic.com', agy: 'noreply@antigravity.google', codex: 'noreply@openai.com' }[PROVIDER];
+            const coAuthor = `${PROVIDER_NAMES[PROVIDER]} (${MODEL}) <${email}>`;
             const message = `${subject}\n\n${body ? `${body}\n\n` : ''}${task.issue ? `Fixes #${task.issue}\n\n` : ''}Tâche automatique : ${task.id}\n\nCo-Authored-By: ${coAuthor}`;
             update((releases) => addEntry(releases, note || 'Petites améliorations en coulisses.'));
             git('add', '-A');
