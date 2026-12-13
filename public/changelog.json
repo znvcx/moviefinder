@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-13",
+    "changes": [
+      "Quand tu changes ton mot de passe avec un lien de réinitialisation, tu vois plus tôt ce qu’il faut corriger."
+    ]
+  },
+  {
     "version": "0.2.6",
     "date": "2026-12-13",
     "changes": [
