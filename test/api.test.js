@@ -777,3 +777,20 @@ test('export authentifié, réimport sans écrasement, déconnexion et anti-CSRF
   assert.equal((await c('POST', '/auth/logout')).status, 200);
   assert.equal((await c('GET', '/auth/me')).status, 401);
 });
+
+test('bibliothèque : compteurs des onglets à zéro puis agrégés en une requête', async () => {
+  const u = ssoClient('biblio-compteurs');
+  const empty = await u('GET', '/library');
+  assert.equal(empty.status, 200);
+  assert.deepEqual(empty.data.counts, { watchlist: 0, seen: 0, loved: 0, liked: 0, disliked: 0 });
+
+  await u('PUT', '/marks/movie/129', { watchlist: true });
+  await u('PUT', '/marks/movie/496243', { seen: true, rating: 2 });
+  await u('PUT', '/marks/movie/27205', { seen: true, rating: 1 });
+  await u('PUT', '/marks/movie/680', { rating: -1 });
+  await u('PUT', '/marks/movie/670', { hidden: true });
+
+  const full = await u('GET', '/library');
+  assert.equal(full.status, 200);
+  assert.deepEqual(full.data.counts, { watchlist: 1, seen: 3, loved: 1, liked: 1, disliked: 2 });
+});

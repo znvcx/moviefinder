@@ -307,6 +307,10 @@ const LISTS = {
   disliked: '(m.rating = -1 OR m.hidden = 1)',
 };
 
+const LIST_COUNTS_SQL = `SELECT ${Object.entries(LISTS)
+  .map(([k, w]) => `COALESCE(SUM(CASE WHEN ${w} THEN 1 ELSE 0 END), 0) AS ${k}`)
+  .join(', ')} FROM marks m WHERE m.user_id = ?`;
+
 const itemOfRow = (r) => {
   const t = jsonParse(r.data, {});
   return { ...t, media: r.media, id: r.tmdb_id, ref: `${r.media === 'tv' ? 't' : 'm'}${r.tmdb_id}`, mark: markOf(r.seen === undefined ? null : r), markedAt: r.updated_at || r.added_at };
@@ -319,7 +323,7 @@ router.get('/library', async (req, res) => {
      WHERE m.user_id = ? AND ${LISTS[list]} ORDER BY m.updated_at DESC LIMIT 1000`,
     req.user.id
   );
-  const counts = Object.fromEntries(Object.entries(LISTS).map(([k, w]) => [k, q.one(`SELECT COUNT(*) AS n FROM marks m WHERE m.user_id = ? AND ${w}`, req.user.id).n]));
+  const counts = q.one(LIST_COUNTS_SQL, req.user.id);
   res.json({ list, counts, items: await filterForAge(rows.map(itemOfRow), req.user) });
 });
 
