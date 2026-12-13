@@ -78,6 +78,7 @@ function scaleOf(values) {
   return [5, 10, 20, 100].find((s) => max <= s) || null;
 }
 
+const validTmdbId = (v) => Number.isInteger(v) && v > 0 && v <= 1e9;
 const yearOf = (v) => {
   const m = /(18|19|20)\d{2}/.exec(String(v || ''));
   return m ? Number(m[0]) : null;
@@ -114,12 +115,12 @@ export function readFiles(files) {
       if (data && Array.isArray(data.marks)) {
         formats.add('moviefinder');
         for (const m of data.marks) {
-          if (!['movie', 'tv'].includes(m.media) || !Number.isInteger(m.tmdbId)) continue;
+          if (!m || !['movie', 'tv'].includes(m.media) || !validTmdbId(m.tmdbId)) continue;
           entries.push({ media: m.media, tmdb: m.tmdbId, title: cleanText(m.title, 200), year: m.year, seen: !!m.seen, rating: [2, 1, -1].includes(m.rating) ? m.rating : null, watchlist: !!m.watchlist, hidden: !!m.hidden, at: m.updatedAt });
         }
         for (const l of Array.isArray(data.lists) ? data.lists : []) {
           const listName = cleanText(l?.name, 60);
-          const items = (Array.isArray(l?.items) ? l.items : []).filter((i) => i && ['movie', 'tv'].includes(i.media) && Number.isInteger(i.tmdbId)).map((i) => ({ media: i.media, tmdb: i.tmdbId, title: cleanText(i.title, 200) }));
+          const items = (Array.isArray(l?.items) ? l.items : []).filter((i) => i && ['movie', 'tv'].includes(i.media) && validTmdbId(i.tmdbId)).map((i) => ({ media: i.media, tmdb: i.tmdbId, title: cleanText(i.title, 200) }));
           addList(listName, items);
         }
       }
@@ -191,7 +192,7 @@ export function readFiles(files) {
         year: yearOf(pick(r, ['year', 'annee', 'release year', 'date de sortie', 'release date'])),
         media,
         imdb: imdbKey ? r[imdbKey] : '',
-        tmdb: tmdbKey ? Number(r[tmdbKey]) || null : null,
+        tmdb: tmdbKey && validTmdbId(Number(r[tmdbKey])) ? Number(r[tmdbKey]) : null,
       };
       if (/a voir|envie|watchlist|to watch|want/.test(status)) e.watchlist = true;
       else {
@@ -297,7 +298,10 @@ export async function runImport(user, { entries, lists }, onProgress = () => {})
   for (const [name, items] of lists) {
     let l = q.one('SELECT * FROM lists WHERE user_id = ? AND name = ?', user.id, name);
     if (!l) {
-      if (q.one('SELECT COUNT(*) AS n FROM lists WHERE user_id = ?', user.id).n >= 100) break;
+      if (q.one('SELECT COUNT(*) AS n FROM lists WHERE user_id = ?', user.id).n >= 100) {
+        for (const _ of items) tick();
+        continue;
+      }
       const id = uuid();
       q.run('INSERT INTO lists (uuid, user_id, name, updated_at) VALUES (?, ?, ?, ?)', id, user.id, name, now());
       l = q.one('SELECT * FROM lists WHERE uuid = ?', id);

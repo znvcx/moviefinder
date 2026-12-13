@@ -465,6 +465,26 @@ test('import : export MovieFinder, liste Letterboxd, CSV libre avec identifiants
   assert.equal(csv.entries[0].watchlist, true);
   assert.equal(csv.entries[1].media, 'tv');
   assert.equal(csv.entries[1].tmdb, 70523);
+
+  const malformed = readFiles([
+    {
+      name: 'malformed.json',
+      text: JSON.stringify({
+        marks: [null, 'bad', { media: 'movie', tmdbId: -5, title: 'Négatif' }, { media: 'movie', tmdbId: 0, title: 'Zéro' }, { media: 'movie', tmdbId: 550, title: 'Fight Club' }],
+        lists: [{ name: 'Test', items: [null, { media: 'movie', tmdbId: -1 }, { media: 'tv', tmdbId: 1396, title: 'Breaking Bad' }] }],
+      }),
+    },
+    {
+      name: 'bad-tmdb.csv',
+      text: 'titre;type;tmdb\nFilm A;movie;-3\nFilm B;movie;1.5\nFilm C;movie;603\n',
+    },
+  ]);
+  assert.equal(malformed.entries.length, 4);
+  assert.equal(malformed.entries.find((e) => e.title === 'Fight Club')?.tmdb, 550);
+  assert.equal(malformed.entries.find((e) => e.title === 'Film A')?.tmdb, null);
+  assert.equal(malformed.entries.find((e) => e.title === 'Film B')?.tmdb, null);
+  assert.equal(malformed.entries.find((e) => e.title === 'Film C')?.tmdb, 603);
+  assert.equal(malformed.lists.get('Test').length, 1);
 });
 
 test('sécurité : hachage scrypt, tryDecrypt, safeEqual, keyHint, mots de passe et SSRF', async () => {
