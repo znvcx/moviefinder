@@ -215,7 +215,8 @@ async function taste(box) {
     <section class="taste-note">
       <h2 class="h-small">Tes goûts en quelques mots</h2>
       <p class="muted small">L'IA lit ce texte à chaque recherche. Dis ce que tu aimes, ce qui t'ennuie, ce que tu ne veux jamais voir.</p>
-      <form><textarea name="note" rows="4" maxlength="800" placeholder="J'aime les films lents et contemplatifs, les dialogues ciselés, le cinéma asiatique. Je déteste les comédies romantiques prévisibles et la violence gratuite.">${esc(t.note || '')}</textarea>
+      <form><label class="sr" for="taste-note-input">Tes goûts en quelques mots</label>
+      <textarea id="taste-note-input" name="note" rows="4" maxlength="800" placeholder="J'aime les films lents et contemplatifs, les dialogues ciselés, le cinéma asiatique. Je déteste les comédies romantiques prévisibles et la violence gratuite.">${esc(t.note || '')}</textarea>
       <button class="btn btn-lamp" type="submit">Enregistrer</button></form>
     </section>
     <section><h2 class="h-small">Genres</h2>${bars(t.genres)}</section>
