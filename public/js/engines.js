@@ -53,10 +53,10 @@ export async function mountEngines(box, { base, engines, onChange = () => {} }) 
       <details><summary>Options</summary>
         <label class="field"><span>Nom affiché</span><input name="label" value="${esc(e?.customLabel || '')}" maxlength="60" placeholder="Facultatif"></label>
         <div class="field-row">
-          <label class="field"><span>Prix entrée ($ / million de jetons)</span><input name="priceIn" inputmode="decimal" placeholder="0.15" value="${e?.price?.source === 'custom' ? e.price.input : ''}"></label>
-          <label class="field"><span>Prix sortie ($ / million de jetons)</span><input name="priceOut" inputmode="decimal" placeholder="0.60" value="${e?.price?.source === 'custom' ? e.price.output : ''}"></label>
+          <label class="field"><span>Texte envoyé à l’IA ($ par million de jetons)</span><input name="priceIn" inputmode="decimal" placeholder="0.15" value="${e?.price?.source === 'custom' ? e.price.input : ''}"></label>
+          <label class="field"><span>Texte généré par l’IA ($ par million de jetons)</span><input name="priceOut" inputmode="decimal" placeholder="0.60" value="${e?.price?.source === 'custom' ? e.price.output : ''}"></label>
         </div>
-        <p class="muted small">Facultatif : sert uniquement à estimer le coût affiché et le budget mensuel si le tarif du modèle n'est pas connu.</p>
+        <p class="muted small">Les jetons sont des morceaux de texte comptés par le fournisseur. Pour estimer le coût, MovieFinder utilise le tarif connu du modèle s’il est disponible. Renseigne les deux prix pour utiliser à la place le tarif de ton fournisseur.</p>
       </details>
       <p class="muted small">La clé est chiffrée sur le serveur et n'est jamais renvoyée au navigateur.</p>
       <div class="form-actions"><button class="btn btn-lamp" type="submit">${e ? 'Enregistrer' : 'Ajouter et tester'}</button><button class="btn btn-ghost" type="button" data-cancel>Annuler</button></div>
