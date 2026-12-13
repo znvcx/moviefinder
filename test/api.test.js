@@ -718,3 +718,62 @@ test('recherche NDJSON : erreur dans le flux et annulation côté client', async
   await new Promise((r) => setTimeout(r, 100));
   assert.equal((await member('GET', '/search')).data.searches.length, before, 'une recherche annulée ne doit pas être enregistrée');
 });
+
+test('listes et partages : isolation par utilisateur, partage de liste et révocation', async () => {
+  const c = await member('POST', '/lists', { name: 'À partager', item: { media: 'movie', id: 129 } });
+  assert.equal(c.status, 201);
+  const listId = c.data.list.id;
+
+  // Idempotence de l'ajout et validations.
+  assert.equal((await member('PUT', `/lists/${listId}/items/movie/129`)).status, 200);
+  assert.equal((await member('GET', `/lists/${listId}`)).data.items.length, 1);
+  assert.equal((await member('PUT', `/lists/${listId}/items/bad/129`)).status, 400);
+  assert.equal((await member('PATCH', `/lists/${listId}`, { name: '   ' })).status, 400);
+
+  // Isolation : un autre compte ne peut ni modifier, ni supprimer, ni partager cette liste.
+  assert.equal((await admin('PATCH', `/lists/${listId}`, { name: 'Piraté' })).status, 404);
+  assert.equal((await admin('PUT', `/lists/${listId}/items/movie/27205`)).status, 404);
+  assert.equal((await admin('DELETE', `/lists/${listId}/items/movie/129`)).status, 404);
+  assert.equal((await admin('DELETE', `/lists/${listId}`)).status, 404);
+  assert.equal((await admin('POST', '/shares', { kind: 'list', target: listId })).status, 404);
+
+  // Partage de liste, consultation de la liste des partages, et protection contre la révocation par autrui.
+  const sh = await member('POST', '/shares', { kind: 'list', target: listId });
+  assert.equal(sh.status, 201);
+  const mine = await member('GET', '/shares');
+  assert.ok(mine.data.shares.some((s) => s.token === sh.data.token && s.kind === 'list'));
+  const pub = await client()('GET', `/shared/${sh.data.token}`);
+  assert.equal(pub.status, 200);
+  assert.equal(pub.data.title, 'À partager');
+  assert.equal(pub.data.items[0].id, 129);
+  await admin('DELETE', `/shares/${sh.data.token}`);
+  assert.equal((await client()('GET', `/shared/${sh.data.token}`)).status, 200, 'autrui ne peut pas révoquer');
+  assert.equal((await member('POST', '/shares', { kind: 'invalid', target: listId })).status, 400);
+  assert.equal((await member('POST', '/shares', { kind: 'title', target: 'm99999999' })).status, 404);
+  assert.equal((await client()('GET', '/shared/jeton-inexistant')).status, 404);
+
+  // Supprimer la liste supprime aussi son lien de partage.
+  await member('DELETE', `/lists/${listId}`);
+  assert.equal((await client()('GET', `/shared/${sh.data.token}`)).status, 404);
+});
+
+test('export authentifié, réimport sans écrasement, déconnexion et anti-CSRF', async () => {
+  const u = ssoClient('exporteur');
+  await u('PUT', '/marks/movie/129', { rating: 2 });
+  const exp = await u('GET', '/me/export');
+  assert.equal(exp.status, 200);
+  assert.ok(exp.data.marks.some((m) => m.tmdbId === 129));
+  const reimp = await u('POST', '/me/import', { files: [{ name: 'export.json', text: JSON.stringify(exp.data) }] });
+  const doneEv = reimp.data.find((e) => e.type === 'done');
+  assert.equal(doneEv.stats.kept, exp.data.marks.length);
+  assert.equal(doneEv.stats.rated, 0);
+
+  // Anti-CSRF sur PUT, PATCH, DELETE et fermeture de session par POST /auth/logout.
+  const c = client();
+  await c('POST', '/auth/login', { email: 'admin@example.org', password: 'motdepasse-solide-42' });
+  assert.equal((await c('PUT', '/marks/movie/129', { watchlist: true }, { header: false })).status, 403);
+  assert.equal((await c('PATCH', '/me', { name: 'X' }, { header: false })).status, 403);
+  assert.equal((await c('DELETE', '/lists/inexistant', undefined, { header: false })).status, 403);
+  assert.equal((await c('POST', '/auth/logout')).status, 200);
+  assert.equal((await c('GET', '/auth/me')).status, 401);
+});

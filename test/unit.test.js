@@ -228,3 +228,172 @@ test('client TMDB : 429 répété et JSON invalide renvoient une TmdbError 502',
     globalThis.fetch = realFetch;
   }
 });
+
+const { ref, details, stored } = await import('../src/tmdb/normalize.js');
+const { ageOf } = await import('../src/tmdb/certs.js');
+const { hashPassword, verifyPassword, tryDecrypt, safeEqual, keyHint } = await import('../src/lib/crypto.js');
+
+test('normalisation TMDB : ref, details et stored', () => {
+  assert.equal(ref({ media: 'movie', id: 42 }), 'm42');
+  assert.equal(ref({ media: 'tv', id: 7 }), 't7');
+  assert.equal(parseRef(''), null);
+  assert.equal(parseRef('m1234567890'), null);
+
+  const c = card({
+    id: 55,
+    original_title: 'Titre Original',
+    release_date: '2020-04-01',
+    genres: [{ id: 18, name: 'Drame' }],
+    production_countries: [{ iso_3166_1: 'FR' }],
+    vote_average: 7.34,
+    vote_count: 120,
+    popularity: 12.6,
+  }, 'movie');
+  assert.equal(c.title, 'Titre Original');
+  assert.equal(c.vote, 7.3);
+  assert.deepEqual(c.countries, ['FR']);
+  assert.deepEqual(c.genres, ['drama']);
+
+  const full = details({
+    id: 55,
+    title: 'Film Test',
+    release_date: '2020-04-01',
+    overview: 'a'.repeat(700),
+    genres: [{ id: 18, name: 'Drame' }],
+    production_countries: [{ iso_3166_1: 'FR' }],
+    credits: {
+      crew: [{ job: 'Director', id: 1, name: 'Réal' }, { job: 'Editor', id: 2, name: 'Monteur' }],
+      cast: Array.from({ length: 10 }, (_, i) => ({ id: i + 10, name: `Acteur ${i}`, character: `Rôle ${i}` })),
+    },
+    videos: {
+      results: [
+        { site: 'Vimeo', type: 'Trailer', official: true, key: '123456', size: 1080 },
+        { site: 'YouTube', type: 'Trailer', official: true, key: 'bad key!', size: 1080 },
+        { site: 'YouTube', type: 'Teaser', official: true, key: 'teaser01', size: 1080 },
+        { site: 'YouTube', type: 'Trailer', official: true, key: 'trail_01', size: 720 },
+      ],
+    },
+    images: {
+      logos: [
+        { file_path: '/logo.svg', iso_639_1: 'fr' },
+        { file_path: '/logo-en.png', iso_639_1: 'en' },
+        { file_path: '/logo-fr.png', iso_639_1: 'fr' },
+      ],
+    },
+    'watch/providers': {
+      results: {
+        FR: {
+          link: 'https://tmdb.org/watch',
+          flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.png' }],
+          free: [{ provider_id: 1, provider_name: 'Free', logo_path: '/f.png' }],
+          ads: [{ provider_id: 2, provider_name: 'Pub', logo_path: '/a.png' }],
+        },
+      },
+    },
+    release_dates: {
+      results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] }],
+    },
+    external_ids: { imdb_id: 'tt0000055' },
+    homepage: 'javascript:alert(1)',
+    recommendations: {
+      results: [
+        { id: 100, title: 'Sans affiche', poster_path: null },
+        { id: 101, title: 'Avec affiche', poster_path: '/ok.jpg' },
+        { id: 101, title: 'Doublon', poster_path: '/ok.jpg' },
+      ],
+    },
+  }, 'movie', { region: 'FR', language: 'fr-FR' });
+
+  assert.equal(full.trailer.key, 'trail_01');
+  assert.equal(full.logo, '/logo-fr.png');
+  assert.deepEqual(full.streamIds, [8, 1, 2]);
+  assert.equal(full.certification, 'PG-13');
+  assert.equal(full.certCountry, 'US');
+  assert.equal(full.imdb, 'tt0000055');
+  assert.equal(full.homepage, null, 'URL non http(s) écartée');
+  assert.deepEqual(full.directors, [{ id: 1, name: 'Réal' }]);
+  assert.deepEqual(full.recommendations.map((r) => r.id), [101]);
+
+  const s = stored(full);
+  assert.equal(s.overview.length, 600);
+  assert.equal(s.cast.length, 6);
+  assert.equal(s.recommendations, undefined);
+  assert.equal(s.providers, undefined);
+  assert.equal(s.trailer, undefined);
+});
+
+test('contrôle parental : cas limites, adult et sans classification familiale', () => {
+  assert.equal(certAge('-12', 'FR'), 12);
+  assert.equal(certAge('12+', 'FR'), 12);
+  assert.equal(certAge('M/14', 'PT'), 14);
+  assert.equal(certAge('TP', 'FR'), 0);
+  assert.equal(certAge('ALL', 'US'), 0);
+  assert.equal(certAge('12A', 'GB'), 12);
+  assert.equal(certAge('R18', 'GB'), 18);
+  assert.equal(certAge('18A', 'CA'), 18);
+  assert.equal(certAge('99', 'XX'), null);
+  assert.equal(ageOf({ certification: 'PG-13', certCountry: 'US' }), 13);
+  assert.equal(ageAllowed({ adult: true, certification: 'U', certCountry: 'FR', genres: ['animation'] }, 16), false);
+  assert.equal(ageAllowed({ certification: null, genres: ['family'] }, 10), true);
+  assert.deepEqual(certFilter('FR', 0), { certification_country: 'FR', 'certification.lte': 'TP' });
+});
+
+test('import : export MovieFinder, liste Letterboxd, CSV libre avec identifiants et statuts', () => {
+  assert.equal(ratingFrom('4,5', 5), 2);
+  assert.equal(ratingFrom('abc', 5), null);
+  assert.equal(ratingFrom('5', 0), null);
+
+  const mf = readFiles([{
+    name: 'export.json',
+    text: JSON.stringify({
+      marks: [{ media: 'movie', tmdbId: 129, title: 'Chihiro', seen: true, rating: 2 }],
+      lists: [{ name: 'Favoris', items: [{ media: 'movie', tmdbId: 129, title: 'Chihiro' }] }],
+    }),
+  }]);
+  assert.deepEqual(mf.formats, ['moviefinder']);
+  assert.equal(mf.entries.length, 1);
+  assert.equal(mf.lists.get('Favoris').length, 1);
+
+  const lbList = readFiles([{
+    name: 'ma-liste.csv',
+    text: 'Letterboxd list export v7\nDate,Name,URL\n2024-01-01,Mes choix,https://boxd.it/x\n\nPosition,Name,Year\n1,Parasite,2019\n',
+  }]);
+  assert.equal(lbList.lists.get('Mes choix').length, 1);
+
+  const csv = readFiles([{
+    name: 'libre.csv',
+    text: 'titre;type;statut;tmdb;imdb\nDune;film;à voir;438631;\nZelda;jeu;vu;;\nDark;série;vu;70523;tt5753856\n',
+  }]);
+  assert.equal(csv.entries.length, 2, 'le jeu vidéo est ignoré');
+  assert.equal(csv.entries[0].watchlist, true);
+  assert.equal(csv.entries[1].media, 'tv');
+  assert.equal(csv.entries[1].tmdb, 70523);
+});
+
+test('sécurité : hachage scrypt, tryDecrypt, safeEqual, keyHint, mots de passe et SSRF', async () => {
+  const h = hashPassword('mot-de-passe-robuste');
+  assert.equal(verifyPassword('mot-de-passe-robuste', h), true);
+  assert.equal(verifyPassword('autre-mot-de-passe', h), false);
+  assert.equal(verifyPassword('x', 'invalide'), false);
+
+  const enc = encrypt('secret-api', 'ai_engine:1');
+  assert.equal(tryDecrypt(enc, 'ai_engine:1'), 'secret-api');
+  assert.equal(tryDecrypt(enc, 'ai_engine:2'), null);
+  assert.equal(tryDecrypt('', 'ai_engine:1'), null);
+
+  assert.equal(safeEqual('abc', 'abc'), true);
+  assert.equal(safeEqual('abc', 'abd'), false);
+  assert.equal(safeEqual('abc', 'ab'), false);
+  assert.equal(keyHint('sk-123456789'), '…6789');
+  assert.equal(keyHint('court'), '…');
+
+  assert.throws(() => checkNewPassword('a'.repeat(257)), /256 caractères/);
+  assert.throws(() => checkNewPassword('camille', { name: 'Camille' }), /10 caractères/);
+  assert.throws(() => checkNewPassword('camille12345'.slice(0, 7), { name: 'Camille' }));
+  assert.throws(() => checkNewPassword('camilledurand'.slice(0, 13), { name: 'camilledurand' }), /prénom/);
+
+  for (const ip of ['172.16.0.1', '192.168.1.1', '100.64.0.1', '0.0.0.0', 'fe80::1', 'pas-une-ip']) {
+    assert.equal(isPrivateIp(ip), true, ip);
+  }
+  await assert.rejects(() => assertPublicUrl('pas une url'), /URL valide/);
+});
