@@ -25,7 +25,7 @@ const NAMES = {
   openai_compatible: 'le serveur compatible OpenAI',
 };
 
-function redactSecret(text, apiKey) {
+export function redactSecret(text, apiKey) {
   let out = String(text || '');
   if (apiKey && apiKey.length >= 4) out = out.replaceAll(apiKey, '***');
   return out

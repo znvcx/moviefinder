@@ -115,6 +115,22 @@ test("Claude 5 : effort au plus bas, marge pour la réflexion, réponse vide exp
   }
 });
 
+test('completeJSON : masque la clé API dans les erreurs réseau', async () => {
+  const { completeJSON, LLMError } = await import('../src/llm/index.js');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error('échec avec sk-secret12345678 et Bearer tok_abc');
+  };
+  try {
+    await assert.rejects(
+      completeJSON({ provider: 'openai', model: 'gpt-5-mini', apiKey: 'sk-secret12345678' }, { system: 's', prompt: 'p' }),
+      (err) => err instanceof LLMError && !err.message.includes('sk-secret12345678') && !err.message.includes('tok_abc') && err.message.includes('***'),
+    );
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 const { parseCsv, readFiles, ratingFrom } = await import('../src/services/import.js');
 const { certAge, ageAllowed, certFilter } = await import('../src/tmdb/certs.js');
 const { matchProvider, providersInText, withVariants } = await import('../src/tmdb/providers.js');
