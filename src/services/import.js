@@ -101,6 +101,11 @@ export function readFiles(files) {
   const entries = [];
   const formats = new Set();
   const lists = new Map(); // nom de liste → entrées
+  const addList = (listName, items) => {
+    if (!listName || !items.length) return;
+    const prev = lists.get(listName);
+    lists.set(listName, prev ? [...prev, ...items] : items);
+  };
   for (const f of files) {
     const name = String(f.name || '').toLowerCase();
     const text = String(f.text || '');
@@ -113,8 +118,9 @@ export function readFiles(files) {
           entries.push({ media: m.media, tmdb: m.tmdbId, title: cleanText(m.title, 200), year: m.year, seen: !!m.seen, rating: [2, 1, -1].includes(m.rating) ? m.rating : null, watchlist: !!m.watchlist, hidden: !!m.hidden, at: m.updatedAt });
         }
         for (const l of Array.isArray(data.lists) ? data.lists : []) {
-          const items = (Array.isArray(l.items) ? l.items : []).filter((i) => ['movie', 'tv'].includes(i.media) && Number.isInteger(i.tmdbId)).map((i) => ({ media: i.media, tmdb: i.tmdbId, title: cleanText(i.title, 200) }));
-          if (l.name && items.length) lists.set(cleanText(l.name, 60), items);
+          const listName = cleanText(l?.name, 60);
+          const items = (Array.isArray(l?.items) ? l.items : []).filter((i) => i && ['movie', 'tv'].includes(i.media) && Number.isInteger(i.tmdbId)).map((i) => ({ media: i.media, tmdb: i.tmdbId, title: cleanText(i.title, 200) }));
+          addList(listName, items);
         }
       }
       continue;
@@ -128,7 +134,7 @@ export function readFiles(files) {
       const meta = head >= 0 ? records(rows.slice(head, at)) : [];
       const listName = cleanText(meta[0]?.name, 60) || cleanText(name.replace(/^.*\//, '').replace(/\.csv$/, ''), 60);
       const items = records(rows.slice(at)).map((r) => ({ title: r.name, year: yearOf(r.year), media: 'movie' }));
-      if (listName && items.length) lists.set(listName, items);
+      addList(listName, items);
       continue;
     }
     const recs = records(rows);

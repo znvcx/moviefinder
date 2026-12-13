@@ -368,12 +368,17 @@ test('import : export MovieFinder, liste Letterboxd, CSV libre avec identifiants
     name: 'export.json',
     text: JSON.stringify({
       marks: [{ media: 'movie', tmdbId: 129, title: 'Chihiro', seen: true, rating: 2 }],
-      lists: [{ name: 'Favoris', items: [{ media: 'movie', tmdbId: 129, title: 'Chihiro' }] }],
+      lists: [
+        { name: 'Favoris', items: [{ media: 'movie', tmdbId: 129, title: 'Chihiro' }] },
+        { name: '   \u0000  ', items: [{ media: 'movie', tmdbId: 130, title: 'Vide' }] },
+        { name: ' Favoris ', items: [{ media: 'tv', tmdbId: 1396, title: 'Breaking Bad' }] },
+      ],
     }),
   }]);
   assert.deepEqual(mf.formats, ['moviefinder']);
   assert.equal(mf.entries.length, 1);
-  assert.equal(mf.lists.get('Favoris').length, 1);
+  assert.equal(mf.lists.size, 1);
+  assert.equal(mf.lists.get('Favoris').length, 2);
 
   const lbList = readFiles([{
     name: 'ma-liste.csv',
