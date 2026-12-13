@@ -178,6 +178,7 @@ function paint(el, s, { fresh = false } = {}) {
   const last = s.thread.length - 1;
   el.innerHTML = `<div class="res${fresh ? ' fresh' : ''}">
     <header class="res-head">
+      <h1 class="sr">Résultats de la recherche</h1>
       <ol class="thread">${s.thread.map((t, i) => `<li class="${i === last ? 'now' : ''}">${i === last ? `<q>${esc(t.prompt)}</q>` : `<a href="#/r/${esc(t.id)}"><q>${esc(t.prompt)}</q></a>`}</li>`).join('')}</ol>
       ${s.intent.summary ? `<p class="res-summary">${esc(s.intent.summary)}</p>` : ''}
       ${s.chips.length ? `<ul class="chips" aria-label="Critères compris">${s.chips.map((c) => `<li class="chip chip-static chip-${c.kind}">${esc(c.label)}${canEditChips ? `<button type="button" class="chip-x" data-drop="${esc(c.label)}" aria-label="Retirer le critère ${esc(c.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul>` : ''}
