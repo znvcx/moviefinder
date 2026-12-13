@@ -1,6 +1,6 @@
 // Profil de goût : les coups de cœur de la personne, ce qu'elle a aimé, détesté, vu ou mis de côté, résumé en affinités.
 import { q } from '../db/index.js';
-import { jsonParse, truncate } from '../lib/util.js';
+import { cleanText, jsonParse, truncate } from '../lib/util.js';
 import { genreLabel } from '../tmdb/genres.js';
 
 const WEIGHT = { 2: 2, 1: 1, '-1': -1.6 };
@@ -53,7 +53,7 @@ export function buildProfile(userId, note = '') {
   }
   const affinity = Object.fromEntries(Object.entries(dims).map(([k, v]) => [k, normalize(v)]));
   const rated = lists.loved.length + lists.liked.length + lists.disliked.length;
-  return { marks, affinity, raw: dims, excluded, seen, disliked, lists, rated, note: String(note || '') };
+  return { marks, affinity, raw: dims, excluded, seen, disliked, lists, rated, note: cleanText(note, 800) };
 }
 
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -110,7 +110,10 @@ export function profileText(profile) {
   if (countries.length) lines.push(`Countries they enjoy: ${countries.join(', ')}`);
   const kws = top(profile.raw.keywords, 8);
   if (kws.length) lines.push(`Recurring themes they like: ${kws.join(', ')}`);
-  if (profile.note) lines.push(`In their own words: "${truncate(profile.note, 400)}"`);
+  if (profile.note) {
+    const note = truncate(cleanText(String(profile.note).replace(/[\r\n]+/g, ' '), 800).replace(/"/g, "'"), 400);
+    if (note) lines.push(`In their own words: "${note}"`);
+  }
   // Ce que les recherches précédentes ont donné, une fois les titres vus : de quoi corriger le tir.
   if (profile.feedback?.hits.length) lines.push(`Earlier suggestions they then watched and enjoyed: ${profile.feedback.hits.slice(0, 8).join('; ')}`);
   if (profile.feedback?.misses.length) lines.push(`Earlier suggestions they then watched and disliked (avoid what made these miss): ${profile.feedback.misses.slice(0, 8).join('; ')}`);

@@ -126,7 +126,7 @@ export function rankPrompt({ prompt, intent, profileText, lines, servicesText = 
   return [
     `User request:\n"""${promptText(prompt)}"""`,
     `Plan: ${JSON.stringify(plan)}`,
-    profileText ? `Taste profile:\n${profileText}` : '',
+    profileText ? `Taste profile:\n"""\n${String(profileText).replace(/"{3,}/g, "'''")}\n"""` : '',
     servicesText ? `Their streaming subscriptions: ${servicesText}. At equal fit, prefer titles included in them.` : '',
     maxAge !== null ? `Child profile (age ${maxAge} or less): write for a young viewer and leave out anything unsuitable.` : '',
     `Candidates:\n${lines.join('\n')}`,
