@@ -21,6 +21,7 @@ Application web auto-hébergeable, multi-utilisateurs, avec ta propre clé d'IA 
 - **Listes** : la liste « à voir » se trie et se filtre (films ou séries, sur mes plateformes) ; des listes personnelles en plus (« Pour Noël », « Avec les enfants »).
 - **Partage en lecture seule** : un lien public, révocable, pour une recherche, une liste ou une fiche, sans compte à créer pour le lire.
 - **Dans Stremio** : MovieFinder s'installe comme addon Stremio. « Pour toi », « À voir », « Sur tes plateformes », tes listes et ta dernière recherche y deviennent des rangées ; une envie tapée dans la recherche de Stremio est confiée à l'IA (un simple titre ne lui coûte rien) ; sur chaque fiche Stremio, deux liens ajoutent le titre à « à voir » ou le notent comme vu, avec ton avis. Les titres sont désignés par leur identifiant IMDb : Stremio affiche la fiche et tes addons habituels trouvent de quoi les lire.
+- **Comme une application** : MovieFinder s'installe sur téléphone, tablette ou ordinateur (PWA). Sur Android et dans Chrome ou Edge, menu « Installer l'application » ; sur iPhone et iPad, dans Safari, Partager puis « Sur l'écran d'accueil ». Il faut que l'instance soit servie en HTTPS.
 - **Sagas** : une fiche montre les autres volets de sa saga, dans l'ordre.
 - **Bilan des recherches** : « Mes recherches » indique combien de suggestions ont été vues et aimées, et ce retour nourrit les recherches suivantes.
 - **Contrôle parental** : un compte peut être limité à un âge (classifications du pays du compte), partout dans l'application.

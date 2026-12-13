@@ -284,3 +284,8 @@ export async function boot() {
 
 bindMarks();
 boot();
+
+// Application installable (PWA) : le service worker ne s'enregistre qu'en contexte sécurisé (HTTPS ou localhost).
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
