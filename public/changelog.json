@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-13",
     "changes": [
+      "L'outil d'amélioration automatique est plus fiable.",
       "Un nouveau pied de page et cette page Change Logs pour suivre les évolutions.",
       "Plusieurs corrections sur l'affichage, les recherches, les listes et la sécurité.",
       "Les réglages indiquent mieux quand un changement est en cours d'enregistrement.",

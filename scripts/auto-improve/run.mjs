@@ -17,6 +17,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { addEntry, update } from '../changelog.mjs';
 
@@ -222,15 +223,17 @@ function runClaude(prompt, logPath) {
         if (entries.length > 0) process.stdout.write(`\n__AIM_USAGE__ ${JSON.stringify({ entries })}\n`);
       }
     };
+    const stdoutDecoder = new StringDecoder('utf8');
+    const stderrDecoder = new StringDecoder('utf8');
     child.stdout.on('data', (chunk) => {
-      lineBuf += chunk.toString('utf8');
+      lineBuf += stdoutDecoder.write(chunk);
       let nl;
       while ((nl = lineBuf.indexOf('\n')) !== -1) {
         handleLine(lineBuf.slice(0, nl));
         lineBuf = lineBuf.slice(nl + 1);
       }
     });
-    child.stderr.on('data', (chunk) => writeVisible(chunk.toString('utf8')));
+    child.stderr.on('data', (chunk) => writeVisible(stderrDecoder.write(chunk)));
     child.on('error', (err) => {
       clearTimeout(timer);
       out.end();
@@ -239,6 +242,9 @@ function runClaude(prompt, logPath) {
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      lineBuf += stdoutDecoder.end();
+      const stderrTail = stderrDecoder.end();
+      if (stderrTail) writeVisible(stderrTail);
       if (lineBuf.trim()) handleLine(lineBuf);
       out.end();
       resolve(code ?? 1);
@@ -460,8 +466,24 @@ async function main() {
 
   fs.mkdirSync(LOG_DIR, { recursive: true });
   if (fs.existsSync(LOCK_FILE)) {
+    const rawPid = fs.readFileSync(LOCK_FILE, 'utf8').trim();
+    const pid = Number(rawPid);
+    let pidAlive = false;
+    if (Number.isInteger(pid) && pid > 0) {
+      try {
+        process.kill(pid, 0);
+        pidAlive = true;
+      } catch (err) {
+        pidAlive = err?.code === 'EPERM';
+      }
+    }
     const age = Date.now() - fs.statSync(LOCK_FILE).mtimeMs;
-    if (age < 2 * 60 * 60 * 1000) throw new Error('Une autre exécution est en cours (.auto-improve/run.lock). Supprime ce fichier si ce n\'est pas le cas.');
+    if (pidAlive && age < 2 * 60 * 60 * 1000) {
+      throw new Error('Une autre exécution est en cours (.auto-improve/run.lock). Supprime ce fichier si ce n\'est pas le cas.');
+    }
+    if (!pidAlive) {
+      say(`[avertissement] Verrou orphelin détecté (${LOCK_FILE}, PID ${rawPid || 'inconnu'} inactif) : écrasement.`);
+    }
   }
   fs.writeFileSync(LOCK_FILE, String(process.pid));
 
