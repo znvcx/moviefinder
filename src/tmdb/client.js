@@ -24,8 +24,6 @@ function release() {
 
 export class TmdbError extends HttpError {}
 
-export const isConfigured = () => !!tmdbKey();
-
 function authFor(key) {
   // Jeton de lecture « v4 » (JWT) : en-tête Authorization ; clé « v3 » : paramètre api_key.
   return key.startsWith('eyJ') ? { headers: { authorization: `Bearer ${key}` }, param: null } : { headers: {}, param: key };

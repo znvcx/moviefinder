@@ -10,8 +10,6 @@ import { config } from '../config.js';
 import { HttpError } from './util.js';
 
 const UA = 'MovieFinder (+https://github.com/znvcx/moviefinder)';
-const MAX_BYTES = 5 * 1024 * 1024; // un flux ou une page plus lourds sont refusés (mémoire du serveur)
-const MAX_REDIRECTS = 5;
 const PRIVATE_MSG = 'Les adresses du réseau local ne sont pas autorisées sur ce serveur.';
 
 const blocked = new net.BlockList();
@@ -106,39 +104,6 @@ async function readCapped(res, max) {
   }
   return Buffer.concat(chunks).toString('utf8');
 }
-
-/**
- * GET protégé : chaque redirection est revérifiée (une URL publique ne peut pas rebondir vers
- * le réseau interne), l'adresse est contrôlée à la connexion, la réponse est plafonnée en taille.
- * headers : en-têtes en plus (lecture conditionnelle). Renvoie { status, headers, text, url } ;
- * un 304 (rien de neuf) revient avec un texte vide, tout autre statut hors 2xx lève une erreur.
- */
-export async function safeFetch(raw, { accept = '*/*', timeout = 15_000, headers = {} } = {}) {
-  const signal = AbortSignal.timeout(timeout);
-  let url = String(raw);
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const target = await assertPublicUrl(url); // couvre aussi les IP littérales, que lookup ne voit pas
-    const res = await request(target, { headers: { Accept: accept, ...headers }, signal });
-    const status = res.statusCode;
-    if (status >= 300 && status < 400 && status !== 304 && res.headers.location) {
-      res.resume();
-      url = new URL(res.headers.location, target).toString();
-      continue;
-    }
-    if (status === 304) {
-      res.resume();
-      return { status, headers: res.headers, text: '', url: target.toString() };
-    }
-    if (status < 200 || status >= 300) {
-      res.resume();
-      throw new Error(`Status code ${status}`);
-    }
-    return { status, headers: res.headers, text: await readCapped(res, MAX_BYTES), url: target.toString() };
-  }
-  throw new Error('trop de redirections');
-}
-
-export const safeGet = async (raw, opts) => (await safeFetch(raw, opts)).text;
 
 /**
  * Requête protégée vers un serveur choisi par l'utilisateur (moteur « compatible OpenAI ») :
