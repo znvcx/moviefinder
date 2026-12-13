@@ -200,3 +200,29 @@ test('SSRF : adresses privées et IPv6 spéciales refusées', async () => {
   await assert.rejects(() => assertPublicUrl('http://[::127.0.0.1]/v1'), /réseau local/);
   await assert.rejects(() => assertPublicUrl('http://127.0.0.1/v1'), /réseau local/);
 });
+
+const { testKey, TmdbError } = await import('../src/tmdb/client.js');
+
+test('client TMDB : 429 répété et JSON invalide renvoient une TmdbError 502', async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls++;
+      return new Response('', { status: 429, headers: { 'retry-after': '-2' } });
+    };
+    await assert.rejects(
+      () => testKey('k'),
+      (err) => err instanceof TmdbError && err.status === 502 && /saturé/.test(err.message)
+    );
+    assert.equal(calls, 3);
+
+    globalThis.fetch = async () => new Response('<html>erreur</html>', { status: 200 });
+    await assert.rejects(
+      () => testKey('k'),
+      (err) => err instanceof TmdbError && err.status === 502 && /illisible/.test(err.message)
+    );
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

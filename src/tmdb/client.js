@@ -53,17 +53,23 @@ async function fetchJson(path, params, key = tmdbKey()) {
       throw new TmdbError(502, `TMDB ne répond pas (${err.name === 'TimeoutError' ? 'délai dépassé' : 'réseau'}).`);
     }
     release();
-    if (res.status === 429 && attempt < 2) {
-      const wait = Math.min(5, Number(res.headers.get('retry-after')) || 1);
-      await new Promise((r) => setTimeout(r, wait * 1000));
-      continue;
+    if (res.status === 429) {
+      if (attempt < 2) {
+        const wait = Math.max(1, Math.min(5, Number(res.headers.get('retry-after')) || 1));
+        await new Promise((r) => setTimeout(r, wait * 1000));
+        continue;
+      }
+      throw new TmdbError(502, 'TMDB est saturé, réessaie dans un instant.');
     }
     if (res.status === 401) throw new TmdbError(503, 'TMDB refuse la clé configurée : un administrateur doit la vérifier.');
     if (res.status === 404) throw new TmdbError(404, 'Ce titre est introuvable sur TMDB.');
     if (!res.ok) throw new TmdbError(502, `TMDB a répondu ${res.status}.`);
-    return res.json();
+    try {
+      return await res.json();
+    } catch {
+      throw new TmdbError(502, 'TMDB a renvoyé une réponse illisible.');
+    }
   }
-  throw new TmdbError(502, 'TMDB est saturé, réessaie dans un instant.');
 }
 
 /**
