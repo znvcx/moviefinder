@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.2.7",
     "date": "2026-12-14",
     "changes": [
       "Dans Stremio, les suggestions de chaque personne du foyer portent son nom, et tu choisis si la recherche IA y est active pour ton compte.",
