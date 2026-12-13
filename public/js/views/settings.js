@@ -52,8 +52,8 @@ export async function render(el) {
     </section>
     <section class="panel" id="autres">
       <h2>Avec les autres</h2>
-      <label class="check"><input type="checkbox" data-social ${u.social ? 'checked' : ''}><span>Me rendre visible aux autres personnes de l'instance</span></label>
-      <p class="muted small">Celles qui l'ont aussi activé voient ton prénom. Elles peuvent choisir un titre avec toi (tes goûts et tes titres vus sont alors pris en compte, et transmis au moteur IA utilisé), te conseiller des titres, et voir ce que tu as pensé de ceux qu'elles t'ont conseillés.</p>
+      <label class="check"><input type="checkbox" data-social ${u.social ? 'checked' : ''}><span>Me rendre visible pour choisir à plusieurs</span></label>
+      <p class="muted small">Les personnes qui ont aussi activé cette option voient ton prénom. Elles peuvent choisir un titre avec toi (tes goûts et les titres que tu as vus sont alors pris en compte et transmis au moteur IA utilisé), te conseiller des titres et voir ce que tu as pensé de ceux qu'elles t'ont conseillés.</p>
     </section>
     <section class="panel" id="limites">
       <h2>Ce que je ne veux pas voir</h2>
@@ -151,7 +151,7 @@ export async function render(el) {
     box.disabled = true;
     try {
       state.me = await api.patch('/me', { social: box.checked });
-      toast(box.checked ? 'Tu es visible des autres personnes de l’instance.' : 'Tu n’es plus visible.');
+      toast(box.checked ? 'Tu es visible pour les personnes qui ont aussi activé cette option.' : 'Tu n’es plus visible.');
     } catch (err) {
       box.checked = !box.checked;
       toastError(err);

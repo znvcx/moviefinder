@@ -14,7 +14,7 @@ export async function render(el) {
     ${matches.matches.length ? `<ul class="invites">${matches.matches.map((m) => `<li><a class="nudge" href="#/match/${esc(m.id)}"><span class="nudge-stack" aria-hidden="true">${icon('cards')}</span><span><b>Match lancé par ${esc(m.host)}</b><small>${timeAgo(m.createdAt)}</small></span>${icon('right')}</a></li>`).join('')}</ul>` : ''}
     <section class="panel">
       <h2>Qu'est-ce qu'on fait ?</h2>
-      ${members.length ? companionPicker(members) : `<p class="muted small">${social ? "Pour choisir à plusieurs, il faut qu'une autre personne de l'instance se rende visible dans ses réglages." : 'Pour choisir à plusieurs, <a class="link" href="#/reglages">rends-toi visible</a> dans tes réglages.'}</p>`}
+      ${members.length ? companionPicker(members) : `<p class="muted small">${social ? "Pour choisir à plusieurs, il faut qu'une autre personne se rende aussi visible dans ses réglages." : 'Pour choisir à plusieurs, <a class="link" href="#/reglages">rends-toi visible</a> dans tes réglages.'}</p>`}
       <div class="tonight-options">
         <div class="seg" role="radiogroup" aria-label="Type">
           <label><input type="radio" name="media" value="any" checked><span>Peu importe</span></label>
