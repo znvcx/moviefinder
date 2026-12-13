@@ -15,6 +15,17 @@ export const LANGUAGES = [
   ['pt-BR', 'Portugais (Brésil)'],
 ];
 
+const LIMITS = [
+  ['animals', 'Animaux maltraités ou qui meurent'],
+  ['sexual', 'Violences sexuelles'],
+  ['suicide', 'Suicide et automutilation'],
+  ['gore', 'Gore et torture'],
+  ['children', 'Mort ou maltraitance d’enfant'],
+  ['illness', 'Maladie grave'],
+  ['sad', 'Fin tragique'],
+  ['spiders', 'Araignées'],
+];
+
 export const regionOptions = (sel) =>
   REGIONS.map((r) => [r, country(r)])
     .sort((a, b) => a[1].localeCompare(b[1], 'fr'))
@@ -38,6 +49,20 @@ export async function render(el) {
         <button class="btn btn-lamp" type="submit">Enregistrer</button>
       </form>
       ${u.maxAge !== null ? `<p class="notice">${icon('lock')} Contrôle parental : ce compte ne voit que des titres conseillés jusqu'à ${u.maxAge} ans. Seul un administrateur peut le changer.</p>` : ''}
+    </section>
+    <section class="panel" id="autres">
+      <h2>Avec les autres</h2>
+      <label class="check"><input type="checkbox" data-social ${u.social ? 'checked' : ''}><span>Me rendre visible aux autres personnes de l'instance</span></label>
+      <p class="muted small">Celles qui l'ont aussi activé voient ton prénom. Elles peuvent choisir un titre avec toi (tes goûts et tes titres vus sont alors pris en compte, et transmis au moteur IA utilisé), te conseiller des titres, et voir ce que tu as pensé de ceux qu'elles t'ont conseillés.</p>
+    </section>
+    <section class="panel" id="limites">
+      <h2>Ce que je ne veux pas voir</h2>
+      <p class="muted">Ces sujets sont écartés des suggestions et signalés sur les fiches. C'est une aide, pas une garantie : toutes les fiches ne sont pas renseignées. Tes listes restent entières.</p>
+      <form data-form="limits" class="stack">
+        ${LIMITS.map(([k, l]) => `<label class="check"><input type="checkbox" name="key" value="${k}" ${u.limits.keys.includes(k) ? 'checked' : ''}><span>${l}</span></label>`).join('')}
+        <label class="field"><span>Autres mots-clés</span><input name="words" maxlength="400" value="${esc(u.limits.words.join(', '))}" placeholder="clown, shark, needle"><small>Séparés par des virgules, en anglais de préférence (les thèmes des fiches le sont).</small></label>
+        <button class="btn btn-ghost" type="submit">Enregistrer</button>
+      </form>
     </section>
     <section class="panel" id="plateformes">
       <h2>Mes plateformes</h2>
@@ -121,6 +146,34 @@ export async function render(el) {
     </section>
   </div>`;
 
+  $('[data-social]', el).addEventListener('change', async (e) => {
+    const box = e.target;
+    box.disabled = true;
+    try {
+      state.me = await api.patch('/me', { social: box.checked });
+      toast(box.checked ? 'Tu es visible des autres personnes de l’instance.' : 'Tu n’es plus visible.');
+    } catch (err) {
+      box.checked = !box.checked;
+      toastError(err);
+    } finally {
+      box.disabled = false;
+    }
+  });
+  $('[data-form=limits]', el).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const btn = f.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      const keys = $$('input[name=key]:checked', f).map((i) => i.value);
+      state.me = await api.patch('/me', { limits: { keys, words: f.words.value.split(',') } });
+      toast('Enregistré.');
+    } catch (err) {
+      toastError(err);
+    } finally {
+      btn.disabled = false;
+    }
+  });
   el.querySelector('[data-form=profile]').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;

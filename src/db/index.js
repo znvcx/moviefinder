@@ -51,6 +51,15 @@ addColumn('sessions', 'device', "TEXT NOT NULL DEFAULT ''");
 addColumn('sessions', 'last_used_at', 'TEXT');
 addColumn('sessions', 'via', "TEXT NOT NULL DEFAULT 'password'");
 
+// Visible des autres personnes de l'instance (recherche à plusieurs, conseils). Désactivé par défaut.
+addColumn('users', 'social', 'INTEGER NOT NULL DEFAULT 0');
+// Ce que la personne ne veut pas qu'on lui propose : { keys: [], words: [] }.
+addColumn('users', 'limits', "TEXT NOT NULL DEFAULT '{}'");
+addColumn('users', 'alerts_checked_at', 'TEXT');
+// Programmes : ordre de visionnage et mot d'explication par titre.
+addColumn('list_items', 'position', 'INTEGER');
+addColumn('list_items', 'note', "TEXT NOT NULL DEFAULT ''");
+
 const cache = new Map();
 function stmt(sql) {
   let s = cache.get(sql);

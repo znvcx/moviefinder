@@ -118,6 +118,7 @@ function detail(t) {
   if (t.media === 'tv') {
     d.number_of_seasons = 2;
     d.number_of_episodes = 16;
+    d.seasons = [1, 2].map((n) => ({ season_number: n, episode_count: 8, air_date: `${t.year + n - 1}-03-01` }));
     d.episode_run_time = [60];
     d.created_by = people.filter((p) => p.dept === 'Directing').map((p) => ({ id: p.id, name: p.name }));
     d.aggregate_credits = { cast: cast.map((c) => ({ ...c, roles: [{ character: c.character }] })) };

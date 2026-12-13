@@ -17,7 +17,8 @@ const STEPS = [
 
 // Qui reçoit quoi. Chaque ligne décrit le code : à tenir à jour avec reco/ et la politique de sécurité du serveur.
 const FLOWS = [
-  ['Le moteur IA', 'Ta demande et ses affinages, un résumé de tes goûts (titres aimés ou non, genres, thèmes, ta note personnelle), des titres déjà vus, tes plateformes et la limite d’âge du compte. Ni ton nom ni ton adresse, sauf si tu les écris toi-même.'],
+  ['Le moteur IA', 'Ta demande et ses affinages, un résumé de tes goûts (titres aimés ou non, genres, thèmes, ta note personnelle), des titres déjà vus, tes plateformes et la limite d’âge du compte, les sujets que tu ne veux pas voir. Ni ton nom ni ton adresse, sauf si tu les écris toi-même.'],
+  ['Les autres personnes', 'Rien tant que tu ne t’es pas rendu visible. Ensuite elles voient ton prénom, peuvent choisir avec toi (tes goûts partent alors avec leur demande vers leur moteur IA), et voient ton avis sur les titres qu’elles t’ont conseillés.'],
   ['TMDB', 'Le serveur y cherche des titres et des personnes. Ton navigateur charge les affiches directement chez TMDB, qui voit donc ton adresse IP.'],
   ['YouTube', 'Rien tant que tu ne lances pas une bande-annonce. Le lecteur est alors la version sans cookies.'],
   ['Cette instance', 'Ton compte, tes avis, tes listes et tes recherches sont enregistrés ici. La personne qui l’administre peut sauvegarder toute la base, et donc les lire.'],

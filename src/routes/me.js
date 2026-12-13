@@ -9,6 +9,7 @@ import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDe
 import { PROVIDERS } from '../llm/index.js';
 import { mePayload, validRegion, validLanguage } from './auth.js';
 import { readFiles, runImport, MAX_ENTRIES } from '../services/import.js';
+import { sanitizeLimits } from '../services/limits.js';
 import { stremioToken, renewStremioToken, disableStremio, manifestUrl } from '../services/stremio.js';
 
 export const router = Router();
@@ -29,7 +30,9 @@ router.patch('/', (req, res) => {
     if (!Array.isArray(b.providers)) throw new HttpError(400, 'Plateformes invalides.');
     providers = JSON.stringify([...new Set(b.providers.map(Number).filter((x) => Number.isInteger(x) && x > 0 && x < 1e7))].slice(0, 40));
   }
-  q.run('UPDATE users SET name = ?, region = ?, language = ?, taste_note = ?, calibrated = ?, providers = ? WHERE id = ?', name, region, language, note, calibrated, providers, u.id);
+  const social = b.social === undefined ? u.social : b.social ? 1 : 0;
+  const limits = b.limits === undefined ? u.limits : JSON.stringify(sanitizeLimits(b.limits));
+  q.run('UPDATE users SET name = ?, region = ?, language = ?, taste_note = ?, calibrated = ?, providers = ?, social = ?, limits = ? WHERE id = ?', name, region, language, note, calibrated, providers, social, limits, u.id);
   res.json(mePayload(u.id));
 });
 
@@ -133,7 +136,10 @@ router.post('/link', (req, res) => {
       me.id
     );
     if (q.one('SELECT 1 FROM ai_engines WHERE user_id = ?', target.id)) q.run('UPDATE ai_engines SET is_default = 0 WHERE user_id = ?', me.id);
-    for (const table of ['lists', 'searches', 'ai_engines', 'usage']) q.run(`UPDATE ${table} SET user_id = ? WHERE user_id = ?`, target.id, me.id);
+    for (const table of ['progress', 'tonight', 'alerts']) q.run(`UPDATE OR IGNORE ${table} SET user_id = ? WHERE user_id = ?`, target.id, me.id);
+    q.run('UPDATE OR IGNORE recos SET from_id = ? WHERE from_id = ?', target.id, me.id);
+    q.run('UPDATE OR IGNORE recos SET to_id = ? WHERE to_id = ?', target.id, me.id);
+    for (const table of ['lists', 'searches', 'ai_engines', 'usage', 'journal']) q.run(`UPDATE ${table} SET user_id = ? WHERE user_id = ?`, target.id, me.id);
     q.run('UPDATE OR IGNORE shares SET user_id = ? WHERE user_id = ?', target.id, me.id);
     q.run('DELETE FROM users WHERE id = ?', me.id);
     q.run(
@@ -195,8 +201,12 @@ router.get('/export', (req, res) => {
     }
   }
   const lists = listRows.map((l) => ({ name: l.name, items: itemsByList.get(l.id) || [] }));
+  const titled = (rows) => rows.map(({ data, ...r }) => ({ title: jsonParse(data, {}).title || null, ...r }));
+  const progress = titled(q.all("SELECT p.tmdb_id AS tmdbId, p.state, p.season, p.episode, p.updated_at AS updatedAt, t.data FROM progress p LEFT JOIN titles t ON t.media = 'tv' AND t.tmdb_id = p.tmdb_id WHERE p.user_id = ?", req.user.id));
+  const journal = titled(q.all('SELECT j.media, j.tmdb_id AS tmdbId, j.watched_on AS watchedOn, j.with_who AS withWho, j.note, t.data FROM journal j LEFT JOIN titles t ON t.media = j.media AND t.tmdb_id = j.tmdb_id WHERE j.user_id = ? ORDER BY j.watched_on', req.user.id));
+  const recommendations = titled(q.all('SELECT r.media, r.tmdb_id AS tmdbId, r.note, r.created_at AS createdAt, t.data FROM recos r LEFT JOIN titles t ON t.media = r.media AND t.tmdb_id = r.tmdb_id WHERE r.from_id = ?', req.user.id));
   res.set('Content-Disposition', 'attachment; filename="moviefinder-export.json"');
-  res.json({ exportedAt: new Date().toISOString(), account: mePayload(req.user.id).user, marks, lists, searches });
+  res.json({ exportedAt: new Date().toISOString(), account: mePayload(req.user.id).user, marks, lists, searches, progress, journal, recommendations });
 });
 
 /**

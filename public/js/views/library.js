@@ -4,6 +4,7 @@ import { esc, $, $$, img, icon, country, toast, toastError } from '../ui.js';
 import { poster, openShare } from '../components.js';
 
 const TABS = [
+  ['encours', 'En cours', 'Aucune série suivie. Indique où tu en es depuis la fiche d’une série.'],
   ['watchlist', 'À voir', 'Ta liste est vide. Ajoute des titres avec « À voir » depuis une recherche ou une fiche.'],
   ['seen', 'Vus', 'Aucun titre marqué comme vu pour le moment.'],
   ['loved', 'Coups de cœur', 'Tes coups de cœur apparaîtront ici. Ce sont eux qui comptent le plus dans tes suggestions.'],
@@ -15,6 +16,7 @@ const TABS = [
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SORTS = [
+  ['order', 'Ordre du programme', (a, b) => (a.position || 100000) - (b.position || 100000)],
   ['recent', 'Ajout récent', (a, b) => String(b.markedAt || '').localeCompare(String(a.markedAt || ''))],
   ['title', 'Titre', (a, b) => a.title.localeCompare(b.title, 'fr')],
   ['rating', 'Note TMDB', (a, b) => (b.vote || 0) - (a.vote || 0)],
@@ -37,6 +39,7 @@ export async function render(el, param = 'watchlist') {
   if (tab === 'gouts') return taste(box);
   if (listId) return customList(box, listId);
   if (tab === 'listes') return listsOverview(box);
+  if (tab === 'encours') return following(box);
 
   const data = await api.get(`/library?list=${tab}`);
   for (const [k, n] of Object.entries(data.counts)) {
@@ -62,7 +65,9 @@ export async function render(el, param = 'watchlist') {
  */
 function mountGrid(box, items, { empty, availability, removable = null }) {
   const hasServices = (state.me?.user.providers || []).length > 0;
-  const opts = { media: 'all', sort: 'recent', mine: false };
+  const ordered = items.some((i) => i.position);
+  const sorts = SORTS.filter(([k]) => k !== 'order' || ordered);
+  const opts = { media: 'all', sort: ordered ? 'order' : 'recent', mine: false };
   let services = null;
   box.innerHTML = `${
     items.length
@@ -71,7 +76,7 @@ function mountGrid(box, items, { empty, availability, removable = null }) {
         <label><input type="radio" name="f" value="all" checked><span>Tout</span></label>
         <label><input type="radio" name="f" value="movie"><span>Films</span></label>
         <label><input type="radio" name="f" value="tv"><span>Séries</span></label></div>
-      <label class="lib-sort"><span class="sr">Trier</span><select name="sort">${SORTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <label class="lib-sort"><span class="sr">Trier</span><select name="sort">${sorts.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
       ${hasServices ? `<label class="check lib-mine"><input type="checkbox" name="mine" disabled><span>Sur mes plateformes <small data-mine-note>(vérification…)</small></span></label>` : ''}
     </div>`
       : ''
@@ -80,7 +85,7 @@ function mountGrid(box, items, { empty, availability, removable = null }) {
     const sorter = SORTS.find(([k]) => k === opts.sort)[2];
     const list = items.filter((i) => (opts.media === 'all' || i.media === opts.media) && (!opts.mine || services?.[i.ref])).sort(sorter);
     $('.grid', box).innerHTML = list.length
-      ? list.map((i) => (removable ? `<div class="lib-item">${poster(i)}<button type="button" class="link small" data-remove="${esc(i.ref)}">Retirer</button></div>` : poster(i))).join('')
+      ? list.map((i) => (removable ? `<div class="lib-item">${poster(i)}${i.note ? `<p class="lib-note">${esc(i.note)}</p>` : ''}<button type="button" class="link small" data-remove="${esc(i.ref)}">Retirer</button></div>` : poster(i))).join('')
       : `<p class="empty-inline">${esc(opts.mine ? 'Aucun titre de cette liste n’est inclus dans tes abonnements pour le moment.' : empty)}</p>`;
   };
   paint();
@@ -121,6 +126,24 @@ function mountGrid(box, items, { empty, availability, removable = null }) {
       $(`.grid [data-ref="${CSS.escape(ref)}"]`, box)?.remove();
     },
   };
+}
+
+const STATE_LABELS = { watching: 'En cours', paused: 'En pause', dropped: 'Abandonnée', done: 'Terminée' };
+
+/** Séries suivies, regroupées par état. */
+async function following(box) {
+  const { items } = await api.get('/progress');
+  box.removeAttribute('aria-busy');
+  box.innerHTML = items.length
+    ? Object.entries(STATE_LABELS)
+        .map(([state, label]) => {
+          const part = items.filter((i) => i.progress.state === state);
+          return part.length
+            ? `<h2 class="h-small">${label}</h2><div class="grid">${part.map((i) => `<div class="lib-item">${poster(i)}<p class="lib-note">Saison ${i.progress.season}, ${i.progress.episode} épisode${i.progress.episode > 1 ? 's' : ''} vu${i.progress.episode > 1 ? 's' : ''}</p></div>`).join('')}</div>`
+            : '';
+        })
+        .join('')
+    : `<p class="empty-inline">${esc(TABS.find(([k]) => k === 'encours')[2])}</p>`;
 }
 
 async function listsOverview(box) {

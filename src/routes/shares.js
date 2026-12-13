@@ -108,10 +108,10 @@ export function sharedPayload(token) {
     const l = q.one('SELECT * FROM lists WHERE uuid = ? AND user_id = ?', sh.target, sh.user_id);
     if (!l) return null;
     const rows = q.all(
-      'SELECT i.media, i.tmdb_id, t.data FROM list_items i JOIN titles t ON t.media = i.media AND t.tmdb_id = i.tmdb_id WHERE i.list_id = ? ORDER BY i.added_at DESC LIMIT 1000',
+      'SELECT i.media, i.tmdb_id, i.note, t.data FROM list_items i JOIN titles t ON t.media = i.media AND t.tmdb_id = i.tmdb_id WHERE i.list_id = ? ORDER BY COALESCE(i.position, 100000), i.added_at DESC LIMIT 1000',
       l.id
     );
-    return { ...base, title: l.name, items: rows.map((r) => publicItem({ ...jsonParse(r.data, {}), media: r.media, id: r.tmdb_id })) };
+    return { ...base, title: l.name, items: rows.map((r) => publicItem({ ...jsonParse(r.data, {}), media: r.media, id: r.tmdb_id }, r.note ? { pitch: r.note } : {})) };
   }
   const r = parseRef(sh.target);
   const t = r && storedTitle(r.media, r.id);

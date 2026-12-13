@@ -17,6 +17,11 @@ import * as shared from './views/shared.js';
 import * as reset from './views/reset.js';
 import * as about from './views/about.js';
 import * as changelog from './views/changelog.js';
+import * as tonight from './views/tonight.js';
+import * as match from './views/match.js';
+import * as journal from './views/journal.js';
+import * as alertsView from './views/alerts.js';
+import * as subscriptions from './views/subscriptions.js';
 import { footer } from './footer.js';
 
 const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
@@ -29,6 +34,11 @@ const routes = [
   [/^#\/liste(?:\/(\w+))?$/, library, 'liste'],
   [/^#\/recherches$/, historyView, 'recherches'],
   [/^#\/calibrer$/, calibrate, 'calibrer'],
+  [/^#\/ce-soir$/, tonight, 'soir'],
+  [new RegExp(`^#/match/${UUID}$`, 'i'), match, 'soir'],
+  [/^#\/journal$/, journal, 'journal'],
+  [/^#\/alertes$/, alertsView, ''],
+  [/^#\/abonnements$/, subscriptions, ''],
   [/^#\/bienvenue$/, welcome, ''],
   [/^#\/reglages$/, settings, ''],
   [/^#\/admin$/, admin, ''],
@@ -59,7 +69,9 @@ function shell() {
       <a class="brand" href="#/" aria-label="${esc(me.instance.name)}, accueil">${wordmark(me.instance.name)}</a>
       <nav class="nav" aria-label="Navigation principale">
         <a href="#/" data-nav="home">Chercher</a>
+        <a href="#/ce-soir" data-nav="soir">Ce soir</a>
         <a href="#/liste" data-nav="liste">Ma liste</a>
+        <a href="#/journal" data-nav="journal">Journal</a>
         <a href="#/recherches" data-nav="recherches">Mes recherches</a>
       </nav>
       <div class="quick" role="search">
@@ -68,12 +80,14 @@ function shell() {
         <input id="quick" type="search" placeholder="Un titre, un acteur…" autocomplete="off" spellcheck="false" aria-controls="quick-list" aria-expanded="false">
         <div class="quick-list" id="quick-list" role="listbox" hidden></div>
       </div>
+      <a class="icon-btn bell" href="#/alertes" aria-label="Alertes">${icon('bell')}<span class="bell-count" hidden></span></a>
       <div class="menu">
         <button type="button" class="avatar" aria-haspopup="menu" aria-expanded="false" aria-label="Menu du compte">${initial}</button>
         <div class="menu-pop" role="menu" hidden>
           <p class="menu-who">${esc(me.user.name)}<small>${esc(me.user.email)}</small></p>
           <a role="menuitem" href="#/calibrer">${icon('cards')}Affiner mes goûts</a>
           <a role="menuitem" href="#/liste/gouts">${icon('heart')}Mon profil de goût</a>
+          <a role="menuitem" href="#/abonnements">${icon('tv')}Mes abonnements</a>
           <a role="menuitem" href="#/reglages">${icon('gear')}Réglages</a>
           <a role="menuitem" href="#/a-propos">${icon('info')}À propos</a>
           ${me.user.role === 'admin' ? `<a role="menuitem" href="#/admin">${icon('shield')}Administration</a>` : ''}
@@ -91,14 +105,28 @@ function shell() {
     <main id="view" tabindex="-1"></main>
     <nav class="mobile-nav" aria-label="Navigation">
       <a href="#/" data-nav="home">${icon('search')}Chercher</a>
+      <a href="#/ce-soir" data-nav="soir">${icon('play')}Ce soir</a>
       <a href="#/liste" data-nav="liste">${icon('bookmark')}Ma liste</a>
+      <a href="#/journal" data-nav="journal">${icon('list')}Journal</a>
       <a href="#/recherches" data-nav="recherches">${icon('history')}Recherches</a>
-      <a href="#/calibrer" data-nav="calibrer">${icon('cards')}Avis</a>
     </nav>
     <div id="sheet"></div>
     ${footer()}`;
   bindShell();
+  api
+    .get('/alerts')
+    .then((r) => paintBell(r.unread))
+    .catch(() => {});
 }
+
+function paintBell(n) {
+  const c = $('.bell-count');
+  if (!c) return;
+  c.hidden = !n;
+  c.textContent = n > 9 ? '9+' : String(n);
+  c.closest('a').setAttribute('aria-label', n ? `Alertes, ${n} nouvelle${n > 1 ? 's' : ''}` : 'Alertes');
+}
+window.addEventListener('mf:alerts', (e) => paintBell(e.detail));
 
 
 function bindShell() {

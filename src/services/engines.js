@@ -168,7 +168,10 @@ export function recordUsage({ userId, engine, kind, usage, instance }) {
 // ---------------------------------------------------------------- choix du moteur pour une recherche
 
 /** Recherches IA faites aujourd'hui (UTC) par une personne sur les moteurs de l'instance. */
-export const usedToday = (userId) => q.one("SELECT COUNT(*) AS n FROM searches WHERE user_id = ? AND instance_ai = 1 AND created_at >= date('now')", userId).n;
+export const usedToday = (userId) =>
+  q.one("SELECT COUNT(*) AS n FROM searches WHERE user_id = ? AND instance_ai = 1 AND created_at >= date('now')", userId).n +
+  // Les avis « ça va me plaire ? » et les programmes passent aussi par l'IA.
+  q.one("SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND instance_ai = 1 AND kind IN ('verdict', 'program') AND created_at >= date('now')", userId).n;
 
 export const instanceSpendThisMonth = () => q.one("SELECT COALESCE(SUM(cost), 0) AS c FROM usage WHERE instance_ai = 1 AND created_at >= date('now', 'start of month')").c;
 

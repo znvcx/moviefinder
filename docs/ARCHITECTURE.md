@@ -6,13 +6,13 @@
 navigateur (modules JS natifs, sans build)
    │  fetch JSON, et flux NDJSON pour /api/search
    ▼
-Express 5 ─ routes/        auth, catalog, search, me, lists, shares, stremio, admin
+Express 5 ─ routes/        auth, catalog, search, me, lists, shares, life, tonight, stremio, admin
    │        reco/           intent → retrieve → rank → pipeline
    │        tmdb/           client (cache SQLite), api, normalize, genres, countries, certs, providers
    │        llm/            fournisseurs (Anthropic, OpenAI et compatibles, Gemini)
-   │        services/       réglages de l'instance, moteurs IA, quotas, avis (marks), import, contrôle parental, jeton Stremio
+   │        services/       réglages de l'instance, moteurs IA, quotas, avis (marks), import, contrôle parental, limites, personnes, suivi des séries, journal, alertes, sélection sans IA, jeton Stremio
    ▼
-SQLite (node:sqlite, WAL) ─ users, sessions, settings, ai_engines, titles, marks, searches, usage, cache, lists, list_items, shares, reset_tokens
+SQLite (node:sqlite, WAL) ─ users, sessions, settings, ai_engines, titles, marks, searches, usage, cache, lists, list_items, shares, reset_tokens, progress, journal, tonight, alerts, watch_state, recos, matches, match_members, match_votes
 ```
 
 ## La recherche (`src/reco/`)
@@ -25,6 +25,15 @@ SQLite (node:sqlite, WAL) ─ users, sessions, settings, ai_engines, titles, mar
 | Choisir | `rank.js` | L'IA reçoit au plus 30 lignes compactes (`candidateLine`) ; `sanitizePicks` ne garde que des réfs de la liste. Sans IA : score calculé et argument écrit à partir des données (`basicPitch`). |
 
 Le profil de goût (`taste.js`) agrège les avis en affinités normalisées par dimension (genres, pays, thèmes, personnes, décennies). Il sert au score, au texte envoyé à l'IA et à l'accueil « Pour toi ».
+
+## Autour de la recherche
+
+- À plusieurs (`services/social.js`) : `users.social` (désactivé par défaut) rend visible ; il faut l'être pour voir les autres. `groupContext` réunit ce que chacun a vu ou détesté, l'âge le plus bas et toutes les limites ; `groupScore` pèse la moyenne et le moins enthousiaste. L'IA reçoit les goûts des autres sans leurs noms.
+- Limites personnelles (`services/limits.js`) : mots-clés TMDB. Elles filtrent ce qui est proposé (`filterSuggestions`, `rejectReason`), jamais les listes de la personne.
+- « Choisis pour moi » et le match (`services/suggest.js`) : sans IA ni coût.
+- Alertes (`services/alerts.js`) : calculées à la visite, au plus toutes les six heures, par comparaison avec `watch_state`. Pas de notification poussée.
+- Journal : seules les séances déclarées y entrent (fiche, ou réponse à « Alors ? »), jamais un simple « déjà vu ».
+- Programmes (`POST /program`) : une liste ordinaire, avec `position` et `note`. Sans IA, le thème doit contenir un genre, un pays, une époque ou un nom.
 
 ## Moteurs IA
 

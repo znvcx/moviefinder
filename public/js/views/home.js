@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { state, go } from '../state.js';
-import { esc, img, icon, $, genre, runtime, country, vote } from '../ui.js';
+import { esc, img, icon, $, genre, runtime, country, vote, toastError } from '../ui.js';
+import { loadMembers, companionPicker, bindCompanions, chosen } from '../people.js';
 import { row, bindRows, openTrailer, ambient, titleHref, marks } from '../components.js';
 
 const PLACEHOLDERS = [
@@ -50,6 +51,7 @@ export async function render(el) {
           ${MOODS.map(([label, text]) => `<button type="button" class="chip" data-mood="${esc(text)}">${esc(label)}</button>`).join('')}
           <button type="button" class="chip chip-lamp" data-surprise>Surprends-moi</button>
         </div>
+        <div data-who-box></div>
         <p class="ask-status">${aiStatus(me)}</p>
       </form>
       <div class="feature" hidden></div>
@@ -60,6 +62,12 @@ export async function render(el) {
 
   const form = $('#ask', el);
   const prompt = $('#prompt', el);
+  let members = [];
+  bindCompanions(form);
+  loadMembers().then((r) => {
+    members = r.members;
+    $('[data-who-box]', el).innerHTML = companionPicker(members);
+  });
   const submit = () => {
     const text = prompt.value.trim();
     if (text.length < 2) {
@@ -68,7 +76,7 @@ export async function render(el) {
       setTimeout(() => prompt.classList.remove('shake'), 500);
       return;
     }
-    startSearch({ prompt: text, media: form.media.value, mode: 'new' });
+    startSearch({ prompt: text, media: form.media.value, mode: 'new', companions: chosen(members) });
   };
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -88,7 +96,7 @@ export async function render(el) {
     })
   );
   $('[data-surprise]', el).addEventListener('click', () =>
-    startSearch({ prompt: "Surprends-moi : un titre que je n'aurais pas trouvé tout seul, qui colle à mes goûts sans ressembler à ce que j'ai déjà vu", media: form.media.value, mode: 'new' })
+    startSearch({ prompt: "Surprends-moi : un titre que je n'aurais pas trouvé tout seul, qui colle à mes goûts sans ressembler à ce que j'ai déjà vu", media: form.media.value, mode: 'new', companions: chosen(members) })
   );
   let ph = 0;
   const phTimer = setInterval(() => {
@@ -180,6 +188,14 @@ async function loadExtras(el) {
   state.me = me;
   const box = $('.home-extra', el);
   const parts = [];
+  // « Alors, ce film ? » : ce qui était prévu il y a quelques heures.
+  const { items: pending } = await api.get('/tonight/pending').catch(() => ({ items: [] }));
+  for (const t of pending) {
+    parts.push(`<div class="ask-after" data-after="${t.media}/${t.id}">${t.poster ? `<img src="${img(t.poster, 'w92')}" alt="">` : ''}
+      <div><b>Alors, « ${esc(t.title)} » ?</b><div class="ask-after-actions">
+        ${[['love', 'Coup de cœur'], ['like', 'Aimé'], ['dislike', 'Pas aimé'], ['seen', 'Vu, sans avis'], ['no', 'Je ne l’ai pas regardé']].map(([k, l]) => `<button type="button" class="chip" data-answer="${k}">${l}</button>`).join('')}
+      </div></div></div>`);
+  }
   if (me.counts.rated < 5) {
     // Aucun avis : la grille « qu'as-tu aimé ? » ; quelques-uns déjà : la pile de calibrage pour compléter.
     const fresh = !me.counts.rated;
@@ -195,6 +211,20 @@ async function loadExtras(el) {
       .map((s) => `<li><a href="#/r/${esc(s.id)}"><span class="recent-posters">${s.posters.slice(0, 3).map((p) => `<img src="${img(p, 'w92')}" alt="" loading="lazy">`).join('')}</span><span class="recent-q">${esc(s.prompt)}</span></a></li>`)
       .join('')}</ul></div>`);
   }
-  if (box) box.innerHTML = parts.join('');
+  if (!box) return;
+  box.innerHTML = parts.join('');
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-answer]');
+    if (!b) return;
+    const card = b.closest('[data-after]');
+    b.disabled = true;
+    try {
+      await api.post(`/tonight/${card.dataset.after}`, { answer: b.dataset.answer });
+      card.innerHTML = '<div><b>Noté, merci.</b></div>';
+    } catch (err) {
+      b.disabled = false;
+      toastError(err);
+    }
+  };
 }
 

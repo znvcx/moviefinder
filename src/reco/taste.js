@@ -52,6 +52,11 @@ export function buildProfile(userId, note = '') {
     if (t.year) bump(dims.decades, Math.floor(t.year / 10) * 10, w * 0.5);
   }
   const affinity = Object.fromEntries(Object.entries(dims).map(([k, v]) => [k, normalize(v)]));
+  // Une série commencée (ou abandonnée) n'est plus à proposer.
+  for (const p of q.all('SELECT tmdb_id FROM progress WHERE user_id = ?', userId)) {
+    seen.add(`t${p.tmdb_id}`);
+    excluded.add(`t${p.tmdb_id}`);
+  }
   const rated = lists.loved.length + lists.liked.length + lists.disliked.length;
   return { marks, affinity, raw: dims, excluded, seen, disliked, lists, rated, note: cleanText(note, 800) };
 }
@@ -77,6 +82,17 @@ export function tasteScore(item, profile) {
   if (item.year) parts.push([0.05, a.decades.get(Math.floor(item.year / 10) * 10) || 0]);
   const wsum = parts.reduce((s, [w]) => s + w, 0);
   return wsum ? parts.reduce((s, [w, v]) => s + w * v, 0) / wsum : 0;
+}
+
+/**
+ * Accord à plusieurs : la moyenne compte, mais celui qui aimerait le moins pèse aussi.
+ * Sans compagnons, c'est l'accord de la personne.
+ */
+export function groupScore(item, profile) {
+  const own = tasteScore(item, profile);
+  if (!profile?.companions?.length) return own;
+  const all = [own, ...profile.companions.map((p) => tasteScore(item, p))];
+  return avg(all) * 0.6 + Math.min(...all) * 0.4;
 }
 
 const top = (map, n, label = (k) => k) =>

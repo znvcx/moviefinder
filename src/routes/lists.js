@@ -27,14 +27,14 @@ const listName = (v) => {
 export function listItems(listId, userId) {
   return q
     .all(
-      `SELECT i.media, i.tmdb_id, i.added_at, t.data, m.seen, m.rating, m.watchlist, m.hidden FROM list_items i
+      `SELECT i.media, i.tmdb_id, i.added_at, i.position, i.note, t.data, m.seen, m.rating, m.watchlist, m.hidden FROM list_items i
        JOIN titles t ON t.media = i.media AND t.tmdb_id = i.tmdb_id
        LEFT JOIN marks m ON m.user_id = ? AND m.media = i.media AND m.tmdb_id = i.tmdb_id
-       WHERE i.list_id = ? ORDER BY i.added_at DESC LIMIT ${MAX_ITEMS}`,
+       WHERE i.list_id = ? ORDER BY COALESCE(i.position, 100000), i.added_at DESC LIMIT ${MAX_ITEMS}`,
       userId,
       listId
     )
-    .map((r) => ({ ...itemOfRow({ ...r, seen: r.seen ?? undefined }), mark: r.seen == null ? null : { seen: !!r.seen, rating: r.rating, watchlist: !!r.watchlist, hidden: !!r.hidden }, markedAt: r.added_at }));
+    .map((r) => ({ ...itemOfRow({ ...r, seen: r.seen ?? undefined }), mark: r.seen == null ? null : { seen: !!r.seen, rating: r.rating, watchlist: !!r.watchlist, hidden: !!r.hidden }, markedAt: r.added_at, position: r.position, note: r.note }));
 }
 
 export function listSummaries(userId) {

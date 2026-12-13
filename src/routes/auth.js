@@ -7,6 +7,7 @@ import { createSession, destroySession, rateLimit, requireAuth } from '../lib/au
 import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
 import { getSetting, tmdbStatus } from '../services/settings.js';
+import { userLimits } from '../services/limits.js';
 import { enginesFor, usedToday, listEngines } from '../services/engines.js';
 
 export const router = Router();
@@ -39,6 +40,8 @@ export function mePayload(userId) {
       role: u.role,
       region: u.region,
       language: u.language,
+      social: !!u.social,
+      limits: userLimits(u),
       tasteNote: u.taste_note,
       calibrated: !!u.calibrated,
       createdAt: u.created_at,

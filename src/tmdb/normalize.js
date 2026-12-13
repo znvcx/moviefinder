@@ -91,6 +91,7 @@ export function details(d, media, { region = 'FR', language = 'fr-FR' } = {}) {
     tagline: d.tagline || '',
     runtime: media === 'tv' ? d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || null : d.runtime || null,
     seasons: d.number_of_seasons || null,
+    seasonList: media === 'tv' ? (d.seasons || []).filter((s) => s.season_number > 0).map((s) => ({ n: s.season_number, episodes: s.episode_count || 0, date: s.air_date || null })) : [],
     episodes: d.number_of_episodes || null,
     status: d.status || null,
     inProduction: !!d.in_production,

@@ -12,6 +12,8 @@ import { router as adminRoutes } from './routes/admin.js';
 import { router as listRoutes } from './routes/lists.js';
 import { router as shareRoutes, publicRouter as sharedRoutes } from './routes/shares.js';
 import { router as stremioRoutes } from './routes/stremio.js';
+import { router as lifeRoutes } from './routes/life.js';
+import { router as tonightRoutes } from './routes/tonight.js';
 import { getSetting, tmdbStatus } from './services/settings.js';
 import { trending } from './tmdb/api.js';
 
@@ -94,6 +96,8 @@ api.use('/me', meRoutes);
 api.use('/lists', listRoutes);
 api.use('/shares', shareRoutes);
 api.use('/admin', requireAdmin, adminRoutes);
+api.use('/', lifeRoutes);
+api.use('/', tonightRoutes);
 api.use('/', catalogRoutes);
 api.use((_req, _res, next) => next(Object.assign(new Error('Route inconnue.'), { status: 404 })));
 const BODY_ERRORS = {

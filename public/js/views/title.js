@@ -4,6 +4,7 @@ import { state, go } from '../state.js';
 import { esc, img, icon, $, genre, country, runtime, vote, nf, years } from '../ui.js';
 import { marks, row, bindRows, openTrailer, ambient, poster, openShare, openListPicker } from '../components.js';
 import { startSearch } from './home.js';
+import { extras, bindExtras, warnings } from '../title-extras.js';
 
 let current = null;
 // Pendant que la fiche est ouverte, le reste de la page est hors d'atteinte (clavier, lecteurs d'écran).
@@ -147,6 +148,8 @@ function paint(sheet, d) {
     <div class="sheet-grid">
       <div class="sheet-main">
         ${pitch?.pitch ? `<aside class="why"><p class="why-label">Pourquoi pour toi${pitch.score ? ` <span>${pitch.score} %</span>` : ''}</p><p>${esc(pitch.pitch)}</p></aside>` : ''}
+        ${warnings(d)}
+        ${extras(d)}
         <h2 class="sr">Résumé</h2>
         <p class="overview">${esc(d.overview || "Pas de résumé disponible pour ce titre.")}</p>
         ${directors ? `<p class="credit-line">${d.media === 'tv' ? 'Créée par' : 'Réalisation'} ${directors}</p>` : ''}
@@ -199,6 +202,7 @@ function paint(sheet, d) {
 
   if (d.backdrop) ambient(d.backdrop);
   bindRows(body);
+  bindExtras(body, d);
   body.addEventListener('click', (e) => {
     if (e.target.closest('[data-trailer]')) openTrailer(d.trailer, d.title);
     const th = e.target.closest('[data-theme]');

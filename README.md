@@ -22,6 +22,13 @@ Application web auto-hébergeable, multi-utilisateurs, avec ta propre clé d'IA 
 - **Partage en lecture seule** : un lien public, révocable, pour une recherche, une liste ou une fiche, sans compte à créer pour le lire.
 - **Dans Stremio** : MovieFinder s'installe comme addon Stremio. « Pour toi », « À voir », « Sur tes plateformes », tes listes et ta dernière recherche y deviennent des rangées ; une envie tapée dans la recherche de Stremio est confiée à l'IA (un simple titre ne lui coûte rien) ; sur chaque fiche Stremio, deux liens ajoutent le titre à « à voir » ou le notent comme vu, avec ton avis. Les titres sont désignés par leur identifiant IMDb : Stremio affiche la fiche et tes addons habituels trouvent de quoi les lire.
 - **Comme une application** : MovieFinder s'installe sur téléphone, tablette ou ordinateur (PWA). Sur Android et dans Chrome ou Edge, menu « Installer l'application » ; sur iPhone et iPad, dans Safari, Partager puis « Sur l'écran d'accueil ». Il faut que l'instance soit servie en HTTPS.
+- **À plusieurs** : qui le souhaite se rend visible ; on peut alors chercher un titre qui convient à tous, ou lancer un match où chacun trie les mêmes affiches.
+- **Ce soir** : « Choisis pour moi » donne un seul titre selon le temps disponible ; le lendemain, l'application demande ce que tu en as pensé.
+- **Séries** : en cours, en pause, abandonnée ou terminée, avec la saison et l'épisode.
+- **Journal** : les séances, avec qui, et le bilan de l'année.
+- **Alertes** : dans l'application, quand un titre attendu sort ou arrive sur une de tes plateformes, ou qu'une saison paraît.
+- **Ce que je ne veux pas voir** : des sujets écartés des suggestions et signalés sur les fiches (d'après les mots-clés TMDB, donc indicatif).
+- **Conseils, programmes, abonnements** : conseiller un titre à un proche, composer un cycle ordonné, savoir quels abonnements servent à ta liste, ou demander « est-ce que ça va me plaire ? ».
 - **Sagas** : une fiche montre les autres volets de sa saga, dans l'ordre.
 - **Bilan des recherches** : « Mes recherches » indique combien de suggestions ont été vues et aimées, et ce retour nourrit les recherches suivantes.
 - **Contrôle parental** : un compte peut être limité à un âge (classifications du pays du compte), partout dans l'application.

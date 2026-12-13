@@ -146,3 +146,89 @@ CREATE TABLE IF NOT EXISTS reset_tokens (
   expires_at  TEXT NOT NULL,
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Suivi des séries : où la personne en est.
+CREATE TABLE IF NOT EXISTS progress (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tmdb_id     INTEGER NOT NULL,
+  state       TEXT NOT NULL CHECK (state IN ('watching', 'paused', 'dropped', 'done')),
+  season      INTEGER NOT NULL DEFAULT 1,
+  episode     INTEGER NOT NULL DEFAULT 0,
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, tmdb_id)
+);
+
+-- Journal des séances.
+CREATE TABLE IF NOT EXISTS journal (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  media       TEXT NOT NULL,
+  tmdb_id     INTEGER NOT NULL,
+  watched_on  TEXT NOT NULL,
+  with_who    TEXT NOT NULL DEFAULT '',
+  note        TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS journal_user ON journal (user_id, watched_on DESC);
+
+-- « Je le regarde ce soir » : de quoi demander ensuite ce que la personne en a pensé.
+CREATE TABLE IF NOT EXISTS tonight (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  media       TEXT NOT NULL,
+  tmdb_id     INTEGER NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, media, tmdb_id)
+);
+
+-- Alertes affichées dans l'application ; key évite les doublons.
+CREATE TABLE IF NOT EXISTS alerts (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key         TEXT NOT NULL,
+  message     TEXT NOT NULL,
+  link        TEXT NOT NULL,
+  read_at     TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, key)
+);
+
+-- Dernier état connu d'un titre suivi, pour repérer ce qui change.
+CREATE TABLE IF NOT EXISTS watch_state (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  media       TEXT NOT NULL,
+  tmdb_id     INTEGER NOT NULL,
+  data        TEXT NOT NULL,
+  PRIMARY KEY (user_id, media, tmdb_id)
+);
+
+-- Titres conseillés d'une personne à une autre.
+CREATE TABLE IF NOT EXISTS recos (
+  id          INTEGER PRIMARY KEY,
+  from_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  media       TEXT NOT NULL,
+  tmdb_id     INTEGER NOT NULL,
+  note        TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (from_id, to_id, media, tmdb_id)
+);
+
+-- Match à plusieurs : chacun trie les mêmes affiches.
+CREATE TABLE IF NOT EXISTS matches (
+  id          INTEGER PRIMARY KEY,
+  uuid        TEXT NOT NULL UNIQUE,
+  host_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  items       TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS match_members (
+  match_id    INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (match_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS match_votes (
+  match_id    INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ref         TEXT NOT NULL,
+  yes         INTEGER NOT NULL,
+  PRIMARY KEY (match_id, user_id, ref)
+);

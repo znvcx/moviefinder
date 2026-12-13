@@ -4,6 +4,7 @@ export const state = {
   me: null, // compte connecté (null sinon)
   pending: null, // recherche en cours de lancement { prompt, media, parent, mode }
   pitches: new Map(), // ref → argument de la dernière recherche (affiché sur la fiche)
+  companions: new Set(), // personnes cochées dans « Avec qui ? »
   marks: new Map(), // ref → marque connue côté client, pour garder les vues synchrones
 };
 

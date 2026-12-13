@@ -62,7 +62,7 @@ export async function render(el, id) {
     try {
       await api.stream(
         '/search',
-        { prompt: req.prompt, media: req.media, parent: req.parent, mode: req.mode },
+        { prompt: req.prompt, media: req.media, parent: req.parent, mode: req.mode, companions: req.companions },
         (ev) => {
           if (!alive) return;
           if (ev.type === 'step') setStep(ev.step);
@@ -183,6 +183,7 @@ function paint(el, s, { fresh = false } = {}) {
       ${s.intent.summary ? `<p class="res-summary">${esc(s.intent.summary)}</p>` : ''}
       ${s.chips.length ? `<ul class="chips" aria-label="Critères compris">${s.chips.map((c) => `<li class="chip chip-static chip-${c.kind}">${esc(c.label)}${canEditChips ? `<button type="button" class="chip-x" data-drop="${esc(c.label)}" aria-label="Retirer le critère ${esc(c.label)}">${icon('x')}</button>` : ''}</li>`).join('')}</ul>` : ''}
     </header>
+    ${s.group?.length ? `<p class="res-summary">Choisi pour toi et ${esc(s.group.map((g) => g.name).join(', '))}.</p>` : ''}
     <div class="res-tools"><p class="res-verdict" data-verdict>${esc(verdict(s.items))}</p><button type="button" class="btn btn-ghost btn-sm" data-share>${icon('share')}<span>Partager</span></button></div>
     ${s.notes.filter((n) => NOTES[n]).map((n) => `<p class="res-warn">${NOTES[n]}</p>`).join('')}
     ${s.intro ? `<p class="res-intro">${esc(s.intro)}</p>` : ''}

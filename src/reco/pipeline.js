@@ -5,7 +5,9 @@ import { jsonParse, pool, HttpError, promptText, truncate } from '../lib/util.js
 import { intentSystem, intentPrompt, sanitizeIntent, heuristicIntent, refineHeuristicIntent, intentChips } from './intent.js';
 import { gather } from './retrieve.js';
 import { preScore, fullScore, rejectReason, candidateLine, rankSystem, rankPrompt, sanitizePicks, basicPitch, basicMatch } from './rank.js';
-import { buildProfile, profileText, seenText, suggestionFeedback } from './taste.js';
+import { profileText, seenText, suggestionFeedback } from './taste.js';
+import { resolveCompanions, groupContext } from '../services/social.js';
+import { limitsPrompt } from '../services/limits.js';
 import { getDetails } from '../tmdb/api.js';
 import { enginesFor, callChain } from '../services/engines.js';
 import { providerName } from '../llm/index.js';
@@ -64,14 +66,16 @@ const checkAborted = (signal) => {
 /**
  * mode : 'new' (nouvelle demande), 'refine' (affiner la précédente avec un message), 'more' (autres idées, même plan).
  */
-export async function runSearch({ user, prompt, media = 'any', parentUuid = null, mode = 'new', onEvent = () => {}, signal = null }) {
+export async function runSearch({ user, prompt, media = 'any', parentUuid = null, mode = 'new', companions = undefined, onEvent = () => {}, signal = null }) {
   const language = user.language || 'fr-FR';
   const region = user.region || 'FR';
-  const profile = buildProfile(user.id, user.taste_note);
+  const before = parentUuid ? q.one('SELECT results FROM searches WHERE uuid = ? AND user_id = ?', String(parentUuid), user.id) : null;
+  // Affiner garde les personnes avec qui la recherche était faite, sauf choix contraire.
+  const group = companions === undefined ? resolveCompanions(user, (jsonParse(before?.results, {}).group || []).map((g) => g.id), { strict: false }) : resolveCompanions(user, companions);
+  const { profile, maxAge, limits } = groupContext(user, group);
   profile.feedback = suggestionFeedback(user.id, profile);
   const mine = userProviders(user);
   profile.services = new Set(mine);
-  const maxAge = user.max_age ?? null;
   // Liste des plateformes du pays : pour reconnaître « sur Netflix » et nommer celles de la personne.
   const providerList = await watchProviders(region, language).catch(() => []);
   const servicesText = truncate(
@@ -94,6 +98,9 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
   if (engines.reason === 'quota') notes.push('quota');
   if (engines.reason === 'budget') notes.push('budget');
 
+  // À plusieurs, l'IA reçoit aussi les goûts des autres, sans leurs noms.
+  const tastes = [profileText(profile), ...(profile.companions || []).map((p, i) => `Watching together with viewer ${i + 2}, find titles everyone would enjoy:\n${profileText(p)}`)].filter(Boolean).join('\n\n');
+
   // 1. Comprendre
   onEvent({ type: 'step', step: 'understand' });
   let intent;
@@ -105,7 +112,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
       const previous = parent ? jsonParse(parent.intent, null) : null;
       const { data, engine } = await callChain(engines.chain, { userId: user.id, instance: engines.instance, kind: 'intent' }, {
         system: intentSystem(language),
-        prompt: intentPrompt({ prompt, previous, profileText: profileText(profile), seenText: seenText(profile), mediaHint: media, servicesText, maxAge }),
+        prompt: intentPrompt({ prompt, previous, profileText: tastes, seenText: seenText(profile), mediaHint: media, servicesText, maxAge, limits: limitsPrompt(limits) }),
         maxTokens: 2200,
         temperature: 0.4,
       });
@@ -153,7 +160,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
     full.forEach((d, i) => {
       if (!d || d instanceof Error) return;
       const merged = { ...d, ref: batch[i].c.ref, sources: batch[i].c.sources };
-      const why = rejectReason(merged, intent, profile, { exclude, maxAge });
+      const why = rejectReason(merged, intent, profile, { exclude, maxAge, limits });
       if (why) rejected[why] = (rejected[why] || 0) + 1;
       else kept.push({ d: merged, s: fullScore(merged, intent, profile) });
     });
@@ -173,7 +180,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
     try {
       const { data, engine } = await callChain(engines.chain, { userId: user.id, instance: engines.instance, kind: 'rank' }, {
         system: rankSystem(language),
-        prompt: rankPrompt({ prompt: fullPrompt || prompt, intent, profileText: profileText(profile), lines: shortlist.map((x) => candidateLine(x.d, onMineNames(x.d, profile, providerList))), servicesText, maxAge }),
+        prompt: rankPrompt({ prompt: fullPrompt || prompt, intent, profileText: tastes, lines: shortlist.map((x) => candidateLine(x.d, onMineNames(x.d, profile, providerList))), servicesText, maxAge, limits }),
         maxTokens: 3000,
         temperature: 0.5,
       });
@@ -208,7 +215,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
     parent?.id ?? null,
     mode === 'more' ? parent.prompt : prompt,
     JSON.stringify(intent),
-    JSON.stringify({ items, intro, followups, notes, stats: { pool: reserve.size, checked: kept.length + Object.values(rejected).reduce((a, b) => a + b, 0), rejected, ai } }),
+    JSON.stringify({ items, intro, followups, notes, group: group.map((u) => ({ id: u.uuid, name: u.name })), stats: { pool: reserve.size, checked: kept.length + Object.values(rejected).reduce((a, b) => a + b, 0), rejected, ai } }),
     usedAI && engineUsed ? engineLabel(engineUsed) : null,
     usedAI && engines.instance ? 1 : 0
   );
@@ -283,6 +290,7 @@ export function publicSearch(row, userId) {
     followups: results.followups || [],
     notes: results.notes || [],
     stats: results.stats || null,
+    group: results.group || [],
     engine: row.engine,
     items: (results.items || []).map((it) => ({ ...it, mark: markOf(marks.get(it.ref)) })),
   };

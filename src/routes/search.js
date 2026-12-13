@@ -36,7 +36,8 @@ router.post('/', async (req, res) => {
     }
   });
   try {
-    const id = await runSearch({ user: req.user, prompt, media, parentUuid, mode, onEvent: send, signal: ac.signal });
+    const companions = Array.isArray(req.body.companions) ? req.body.companions : undefined;
+    const id = await runSearch({ user: req.user, prompt, media, parentUuid, mode, companions, onEvent: send, signal: ac.signal });
     const row = q.one('SELECT * FROM searches WHERE uuid = ?', id);
     send({ type: 'done', search: publicSearch(row, req.user.id), me: mePayload(req.user.id) });
   } catch (err) {

@@ -8,7 +8,9 @@ import { mePayload, userProviders } from './auth.js';
 import { GENRES, genreLabel } from '../tmdb/genres.js';
 import { buildProfile, tasteScore, profileSummary } from '../reco/taste.js';
 import { markOf, writeMark, writeMarkSync, ensureTitle, userCtx } from '../services/marks.js';
-import { filterForAge, isLimited } from '../services/parental.js';
+import { filterForAge, filterSuggestions, isLimited } from '../services/parental.js';
+import { userLimits, hasLimits, limitHits } from '../services/limits.js';
+import { progressOf, progressList } from '../services/progress.js';
 import { ageAllowed, certFilter } from '../tmdb/certs.js';
 import { watchProviders } from '../tmdb/providers.js';
 
@@ -112,6 +114,8 @@ export async function homeData(user, { withHero = true } = {}) {
     .map((x) => ({ ...x.c, soon: x.c.date }))
     .sort((a, b) => a.soon.localeCompare(b.soon));
 
+  const watching = progressList(user.id).filter((s) => s.progress.state === 'watching');
+  if (watching.length) rows.push({ id: 'watching', title: 'Reprendre', hint: 'Tes séries en cours', items: watching.slice(0, 20).map(({ progress, ...s }) => s) });
   if (forYou.length >= 4) rows.push({ id: 'for-you', title: 'Pour toi', hint: "D'après les titres que tu as aimés", items: forYou });
   const watch = profile.lists.watchlist.filter((m) => m.title).map((m) => ({ ...m.title, media: m.media, id: m.tmdb_id }));
   if (watch.length) rows.push({ id: 'watchlist', title: 'À voir', hint: 'Ta liste', items: watch.slice(0, 20) });
@@ -133,9 +137,11 @@ export async function homeData(user, { withHero = true } = {}) {
   if (tvTop.length >= 5) rows.push({ id: 'tv', title: 'Séries populaires', items: tvTop.slice(0, 20) });
 
   // Compte limité en âge : chaque titre montré est vérifié sur sa fiche.
-  if (limited) {
-    for (const r of rows) r.items = await filterForAge(r.items, user);
-    forYou = await filterForAge(forYou, user);
+  // Ses propres listes restent entières pour ce qu'il ne veut pas voir : seules les suggestions sont filtrées.
+  if (limited || hasLimits(userLimits(user))) {
+    const own = new Set(['watchlist', 'watching']);
+    for (const r of rows) r.items = own.has(r.id) ? await filterForAge(r.items, user) : await filterSuggestions(r.items, user);
+    forYou = await filterSuggestions(forYou, user);
   }
   const shown = rows.filter((r) => r.items.length);
 
@@ -202,9 +208,13 @@ router.get('/title/:media/:id', async (req, res) => {
     mark: markOf(marks.get(ref(d))),
     affinity: profile.rated >= 3 ? Math.round(tasteScore(d, profile) * 100) : null,
     onMine: (streamIds || []).filter((x) => services.has(x)),
+    warnings: limitHits(d, userLimits(req.user)),
+    progress: media === 'tv' ? progressOf(req.user.id, id) : null,
+    tonight: !!q.one('SELECT 1 FROM tonight WHERE user_id = ? AND media = ? AND tmdb_id = ?', req.user.id, media, id),
+    journal: q.all('SELECT id, watched_on AS date, with_who AS withWho, note FROM journal WHERE user_id = ? AND media = ? AND tmdb_id = ? ORDER BY watched_on DESC, id DESC LIMIT 20', req.user.id, media, id),
     saga,
     lists: lists.map((l) => ({ id: l.uuid, name: l.name, has: !!l.has })),
-    recommendations: withMarks(await filterForAge(d.recommendations.filter((c) => !profile.disliked.has(ref(c))), req.user), marks),
+    recommendations: withMarks(await filterSuggestions(d.recommendations.filter((c) => !profile.disliked.has(ref(c))), req.user), marks),
   });
 });
 
