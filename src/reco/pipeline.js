@@ -2,7 +2,7 @@
 // pour que l'interface montre l'avancement en direct.
 import { q, uuid } from '../db/index.js';
 import { jsonParse, pool, HttpError } from '../lib/util.js';
-import { intentSystem, intentPrompt, sanitizeIntent, heuristicIntent, intentChips } from './intent.js';
+import { intentSystem, intentPrompt, sanitizeIntent, heuristicIntent, refineHeuristicIntent, intentChips } from './intent.js';
 import { gather } from './retrieve.js';
 import { preScore, fullScore, rejectReason, candidateLine, rankSystem, rankPrompt, sanitizePicks, basicPitch, basicMatch } from './rank.js';
 import { buildProfile, profileText, seenText, suggestionFeedback } from './taste.js';
@@ -116,7 +116,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
     }
   }
   if (!intent) {
-    intent = heuristicIntent(parent && mode === 'refine' ? `${history.join(' ')} ${prompt}` : prompt, media, providerList);
+    intent = parent && mode === 'refine' ? refineHeuristicIntent(jsonParse(parent.intent, {}), prompt, media, providerList) : heuristicIntent(prompt, media, providerList);
   }
   if (media === 'movie' || media === 'tv') intent.media = media;
   if (mode !== 'more') {

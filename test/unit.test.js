@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 process.env.APP_SECRET ||= 'y'.repeat(40);
 process.env.DATA_DIR ||= (await import('node:fs')).mkdtempSync((await import('node:path')).join((await import('node:os')).tmpdir(), 'mf-unit-'));
 
-const { sanitizeIntent, heuristicIntent, intentChips, intentPrompt } = await import('../src/reco/intent.js');
+const { sanitizeIntent, heuristicIntent, refineHeuristicIntent, intentChips, intentPrompt } = await import('../src/reco/intent.js');
 const { sanitizePicks, rejectReason, rankPrompt, candidateLine } = await import('../src/reco/rank.js');
 const { profileText, seenText } = await import('../src/reco/taste.js');
 const { promptText } = await import('../src/lib/util.js');
@@ -38,6 +38,20 @@ test('analyse sans IA : genres, pays, époque, exclusions, « comme X »', () =>
   assert.deepEqual(c.countries, ['KR']);
   assert.ok(c.yearFrom >= new Date().getFullYear() - 5);
   assert.ok(intentChips(c).some((x) => x.label === 'Corée du Sud'));
+});
+
+test('affinage sans IA : les nouveaux critères remplacent les précédents', () => {
+  const base = heuristicIntent('Une série polar danoise des années 90');
+  const r1 = refineHeuristicIntent(base, 'Seulement des films');
+  assert.equal(r1.media, 'movie');
+  assert.deepEqual(r1.countries, ['DK']);
+  assert.deepEqual(r1.genres, ['crime']);
+  const r2 = refineHeuristicIntent(r1, 'Plus récent');
+  assert.ok(r2.yearFrom >= new Date().getFullYear() - 5);
+  assert.equal(r2.yearTo, null);
+  const r3 = refineHeuristicIntent(r2, 'Sans crime');
+  assert.deepEqual(r3.excludeGenres, ['crime']);
+  assert.deepEqual(r3.genres, []);
 });
 
 test("sélection de l'IA : refs inconnues, doublons et tirets cadratins nettoyés", () => {

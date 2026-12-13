@@ -172,6 +172,12 @@ export function heuristicIntent(prompt, mediaHint = 'any', providerList = []) {
   if (MY_SERVICES_RE.test(t)) intent.onMyServices = true;
   else intent.platforms = providersInText(prompt, providerList).map((p) => p.name);
 
+  intent.summary = heuristicSummary(intent);
+  intent.plot = cleanText(prompt, 400);
+  return intent;
+}
+
+function heuristicSummary(intent) {
   const kind = intent.media === 'tv' ? 'Des séries' : intent.media === 'movie' ? 'Des films' : 'Des films et des séries';
   const head = intent.genres.length ? `${kind} (${intent.genres.map(genreLabel).join(', ').toLowerCase()})` : kind;
   const bits = [];
@@ -181,9 +187,44 @@ export function heuristicIntent(prompt, mediaHint = 'any', providerList = []) {
   if (intent.similarTo.length) bits.push(`dans l'esprit de ${intent.similarTo[0].title}`);
   if (intent.onMyServices) bits.push('sur tes plateformes');
   else if (intent.platforms.length) bits.push(`sur ${intent.platforms.join(' ou ')}`);
-  intent.summary = bits.length ? `${head} ${bits.join(', ')}.` : head !== kind ? `${head}.` : `${kind} qui correspondent à ta demande.`;
-  intent.plot = cleanText(prompt, 400);
-  return intent;
+  return bits.length ? `${head} ${bits.join(', ')}.` : head !== kind ? `${head}.` : `${kind} qui correspondent à ta demande.`;
+}
+
+/** Affinage sans IA : applique les nouveaux critères de la relance sur le plan précédent. */
+export function refineHeuristicIntent(previous, prompt, mediaHint = 'any', providerList = []) {
+  const base = sanitizeIntent(previous || {});
+  base.candidates = [];
+  const delta = heuristicIntent(prompt, mediaHint, providerList);
+  if (delta.media !== 'any') base.media = delta.media;
+  for (const g of delta.excludeGenres) if (!base.excludeGenres.includes(g) && base.excludeGenres.length < 5) base.excludeGenres.push(g);
+  for (const g of delta.genres) if (!base.genres.includes(g) && !base.excludeGenres.includes(g) && base.genres.length < 4) base.genres.push(g);
+  base.genres = base.genres.filter((g) => !base.excludeGenres.includes(g));
+  if (delta.countries.length) {
+    base.countries = delta.countries;
+    base.languages = delta.languages;
+  } else if (delta.languages.length) {
+    base.languages = delta.languages;
+  }
+  if (delta.yearFrom !== null || delta.yearTo !== null) {
+    base.yearFrom = delta.yearFrom;
+    base.yearTo = delta.yearTo;
+  }
+  if (delta.runtimeMax !== null) base.runtimeMax = delta.runtimeMax;
+  if (delta.minRating !== null) base.minRating = delta.minRating;
+  if (delta.popularity !== 'any') base.popularity = delta.popularity;
+  if (delta.similarTo.length) base.similarTo = delta.similarTo;
+  if (delta.onMyServices) {
+    base.onMyServices = true;
+    base.platforms = [];
+    base.providers = [];
+  } else if (delta.platforms.length) {
+    base.onMyServices = false;
+    base.platforms = delta.platforms;
+    base.providers = [];
+  }
+  base.plot = cleanText(base.plot ? `${base.plot} — ${delta.plot}` : delta.plot, 400);
+  base.summary = heuristicSummary(base);
+  return base;
 }
 
 const regionNames = new Intl.DisplayNames(['fr'], { type: 'region' });
