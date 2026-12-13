@@ -8,7 +8,7 @@ import { extras, bindExtras, warnings } from '../title-extras.js';
 
 let current = null;
 // Pendant que la fiche est ouverte, le reste de la page est hors d'atteinte (clavier, lecteurs d'écran).
-const setInert = (on) => document.querySelectorAll('#view, .top, .foot').forEach((el) => (el.inert = on));
+const setInert = (on) => document.querySelectorAll('#view, .top, .mobile-nav, .foot').forEach((el) => (el.inert = on));
 let lastFocus = null;
 let canBack = false;
 
