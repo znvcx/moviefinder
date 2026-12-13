@@ -71,23 +71,34 @@ export function fullScore(d, intent, profile) {
   return s;
 }
 
+const candField = (v, max = 160) => promptText(v, max).replace(/\|/g, '/');
+
 /** Ligne compacte d'un candidat pour l'IA. */
 export function candidateLine(d, onMine = []) {
+  const title = candField(d.title, 120);
+  const orig = d.originalTitle ? candField(d.originalTitle, 120) : '';
   const bits = [
-    d.ref,
-    d.originalTitle && d.originalTitle !== d.title ? `${d.title} (${d.originalTitle})` : d.title,
+    candField(d.ref, 20),
+    orig && orig !== title ? `${title} (${orig})` : title,
     d.year,
     d.media === 'tv' ? `TV${d.seasons ? ` ${d.seasons} season(s)` : ''}` : 'movie',
-    (d.countries || []).slice(0, 3).join('/'),
-    d.genres.join(', '),
+    (d.countries || []).slice(0, 3).map((c) => candField(c, 16)).filter(Boolean).join('/'),
+    (d.genres || []).map((g) => candField(g, 40)).filter(Boolean).join(', '),
   ];
-  if (d.keywords?.length) bits.push(`themes: ${d.keywords.slice(0, 7).join(', ')}`);
-  if (d.directors?.length) bits.push(`by ${d.directors.slice(0, 2).map((p) => p.name).join(', ')}`);
-  if (d.cast?.length) bits.push(`with ${d.cast.slice(0, 3).map((p) => p.name).join(', ')}`);
+  const keywords = (d.keywords || []).slice(0, 7).map((k) => candField(k, 50)).filter(Boolean).join(', ');
+  if (keywords) bits.push(`themes: ${keywords}`);
+  const directors = (d.directors || []).slice(0, 2).map((p) => candField(p?.name, 80)).filter(Boolean).join(', ');
+  if (directors) bits.push(`by ${directors}`);
+  const cast = (d.cast || []).slice(0, 3).map((p) => candField(p?.name, 80)).filter(Boolean).join(', ');
+  if (cast) bits.push(`with ${cast}`);
   if (d.runtime) bits.push(`${d.runtime} min`);
   bits.push(`${d.vote}/10 (${d.votes} votes)`);
-  if (onMine.length) bits.push(`included in their subscription: ${onMine.join(', ')}`);
-  if (d.overview) bits.push(truncate(d.overview.replace(/\s+/g, ' '), 260));
+  const mine = onMine.map((s) => candField(s, 40)).filter(Boolean).join(', ');
+  if (mine) bits.push(`included in their subscription: ${mine}`);
+  if (d.overview) {
+    const ov = truncate(candField(d.overview.replace(/\s+/g, ' '), 280), 260);
+    if (ov) bits.push(ov);
+  }
   return bits.filter((b) => b !== null && b !== undefined && b !== '').join(' | ');
 }
 
@@ -129,7 +140,7 @@ export function rankPrompt({ prompt, intent, profileText, lines, servicesText = 
     profileText ? `Taste profile:\n"""\n${String(profileText).replace(/"{3,}/g, "'''")}\n"""` : '',
     servicesText ? `Their streaming subscriptions: ${servicesText}. At equal fit, prefer titles included in them.` : '',
     maxAge !== null ? `Child profile (age ${maxAge} or less): write for a young viewer and leave out anything unsuitable.` : '',
-    `Candidates:\n${lines.join('\n')}`,
+    `Candidates:\n"""\n${lines.map((l) => String(l).replace(/"{3,}/g, "'''")).join('\n')}\n"""`,
   ]
     .filter(Boolean)
     .join('\n\n');

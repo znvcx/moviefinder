@@ -1,6 +1,6 @@
 // Profil de goût : les coups de cœur de la personne, ce qu'elle a aimé, détesté, vu ou mis de côté, résumé en affinités.
 import { q } from '../db/index.js';
-import { cleanText, jsonParse, truncate } from '../lib/util.js';
+import { cleanText, jsonParse, promptText, truncate } from '../lib/util.js';
 import { genreLabel } from '../tmdb/genres.js';
 
 const WEIGHT = { 2: 2, 1: 1, '-1': -1.6 };
@@ -92,7 +92,11 @@ const bottom = (map, n, label = (k) => k) =>
     .slice(0, n)
     .map(([k]) => label(k));
 
-const titleLine = (m) => (m.title ? `${m.title.title}${m.title.year ? ` (${m.title.year})` : ''}` : null);
+const titleLine = (m) => {
+  if (!m.title) return null;
+  const title = promptText(m.title.title, 120);
+  return title ? `${title}${m.title.year ? ` (${m.title.year})` : ''}` : null;
+};
 
 /** Profil résumé pour l'IA : quelques lignes, pas plus de ~250 mots. */
 export function profileText(profile) {
@@ -106,17 +110,23 @@ export function profileText(profile) {
   const dislikedGenres = bottom(profile.raw.genres, 3, genreLabel);
   if (likedGenres.length) lines.push(`Favourite genres: ${likedGenres.join(', ')}`);
   if (dislikedGenres.length) lines.push(`Genres they tend to dislike: ${dislikedGenres.join(', ')}`);
-  const countries = top(profile.raw.countries, 4);
+  const countries = top(profile.raw.countries, 4).map((c) => promptText(c, 16)).filter(Boolean);
   if (countries.length) lines.push(`Countries they enjoy: ${countries.join(', ')}`);
-  const kws = top(profile.raw.keywords, 8);
+  const kws = top(profile.raw.keywords, 8).map((k) => promptText(k, 50)).filter(Boolean);
   if (kws.length) lines.push(`Recurring themes they like: ${kws.join(', ')}`);
   if (profile.note) {
     const note = truncate(cleanText(String(profile.note).replace(/[\r\n]+/g, ' '), 800).replace(/"/g, "'"), 400);
     if (note) lines.push(`In their own words: "${note}"`);
   }
   // Ce que les recherches précédentes ont donné, une fois les titres vus : de quoi corriger le tir.
-  if (profile.feedback?.hits.length) lines.push(`Earlier suggestions they then watched and enjoyed: ${profile.feedback.hits.slice(0, 8).join('; ')}`);
-  if (profile.feedback?.misses.length) lines.push(`Earlier suggestions they then watched and disliked (avoid what made these miss): ${profile.feedback.misses.slice(0, 8).join('; ')}`);
+  if (profile.feedback?.hits.length) {
+    const hits = profile.feedback.hits.slice(0, 8).map((h) => promptText(h, 130)).filter(Boolean);
+    if (hits.length) lines.push(`Earlier suggestions they then watched and enjoyed: ${hits.join('; ')}`);
+  }
+  if (profile.feedback?.misses.length) {
+    const misses = profile.feedback.misses.slice(0, 8).map((h) => promptText(h, 130)).filter(Boolean);
+    if (misses.length) lines.push(`Earlier suggestions they then watched and disliked (avoid what made these miss): ${misses.join('; ')}`);
+  }
   return lines.join('\n');
 }
 
