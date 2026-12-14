@@ -40,8 +40,22 @@ const ISSUE_BODY_FILE = path.join(DIR, 'issue-body.md');
 const LOG_DIR = path.join(DIR, 'logs');
 const PATCH_DIR = path.join(DIR, 'patches');
 const MAX_PATCHES = 20;
+// Tâches « plan » : le moteur ne peut pas toucher au catalogue, il propose et le script valide.
+const PROPOSAL_FILE = path.join(DIR, 'taches-proposees.json');
+const PROPOSAL_REL = '.auto-improve/taches-proposees.json';
+const MAX_NEW_TASKS = 10;
+const MAX_TASKS = 60;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const TASKS = JSON.parse(fs.readFileSync(path.join(HERE, 'tasks.json'), 'utf8'));
+const TASKS_FILE = path.join(HERE, 'tasks.json');
+const TASKS = JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'));
+// Remise au catalogue à chaque planification si elle n'y est plus : les tâches doivent pouvoir s'améliorer.
+const META_TASK = {
+  "id": "meta-taches",
+  "area": "méta",
+  "title": "Améliorer les tâches, y compris celle-ci",
+  "scope": "plan",
+  "focus": "Relis le catalogue (scripts/auto-improve/tasks.json) et les résultats passés (.auto-improve/state.json, s'il existe). Précise les tâches qui ne donnent rien, échouent ou restent vagues (fichiers et risques réels du projet), ajoute les axes qui manquent, et améliore aussi la consigne de la présente tâche et celle de l'analyse. Cherche toujours de nouvelles façons de renforcer la sécurité.",
+};
 // Réglages propres au projet : nom, fichier de contexte, fichiers protégés, vérifications, règles en plus.
 const CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8'));
 // Option « changelog » : le projet fournit scripts/changelog.mjs et chaque commit alimente sa page de nouveautés.
@@ -145,12 +159,15 @@ function knownFindings() {
 
 function buildPrompt(task, known = []) {
   const scope =
-    task.scope === 'report'
+    task.scope === 'plan'
+      ? `Cette tâche PLANIFIE le travail : ne modifie aucun fichier du projet. Lis le catalogue actuel (scripts/auto-improve/tasks.json), puis écris tes propositions dans ${PROPOSAL_REL} : un tableau JSON d'objets {"id", "area", "title", "focus", "scope"}. Un id existant remplace le title et le focus de cette tâche (la présente tâche comprise) ; un nouvel id (minuscules, chiffres, tirets) ajoute une tâche, ${MAX_NEW_TASKS} au plus, avec "scope" à "fix" (correction) ou "report" (audit) et area « sécurité » pour tout ce qui touche à la sécurité. Chaque focus dit où chercher et quoi vérifier, en 1500 caractères au plus, sans commande à exécuter. Aucune tâche ne peut être supprimée. Une proposition compte comme un changement pour le résumé (règle 9).`
+      : task.scope === 'report'
       ? `Cette tâche est un AUDIT : ne modifie aucun fichier du projet. Consigne uniquement tes constats dans ${PENDING_REL} (règle 10).`
       : 'Corrige UN problème réel et vérifié (ou quelques corrections minuscules et liées), avec le minimum de changements.';
   const rule10 = task.issue
     ? "10. Ce mode corrige une issue GitHub existante : n'écris aucun constat dans un fichier. Si tu ne peux pas la corriger en sûreté, explique pourquoi dans le résumé (règle 9)."
     : `10. Les problèmes réels que tu décides de ne pas corriger (trop vastes, risqués, interdits par la règle 3) vont dans ${PENDING_REL} : ajoute à la fin du fichier (sans écraser) un bloc « ## titre court » avec Fichier (chemin:ligne), Problème (deux lignes au plus) et Correction proposée. Chaque bloc deviendra une issue GitHub ; ne crée aucune issue toi-même et n'écris aucun autre fichier de constats.`;
+  const vigilance = task.issue ? '' : ' Quelle que soit la tâche du jour, reste attentif à la sécurité et à tout autre problème : ce que tu remarques hors de la tâche se consigne aussi là.';
   const knownRule = known.length && !task.issue
     ? `\nProblèmes déjà signalés : n'en consigne aucun à nouveau, même reformulé, précisé ou regroupé avec un autre.\n${known.map((t) => `- ${t}`).join('\n')}`
     : '';
@@ -173,7 +190,7 @@ Règles :
 9. Quand tu as fini, écris ${path.relative(ROOT, SUMMARY_FILE).replaceAll('\\', '/')} en français :
    - première ligne : le message de commit, au format « type(scope): message » (type parmi fix, feat, refactor, perf, test, docs, chore ; moins de 72 caractères). Si tu n'as rien modifié, écris « aucun changement ».
    - ensuite, au plus huit lignes : le problème, la correction, comment le vérifier.${CHANGELOG ? '\n   - dernière ligne : « Changelog : » suivi d\'une phrase non technique, assez vague, disant ce qui s\'améliore pour la personne qui utilise l\'application (au tutoiement, sans nom de fichier ni détail de faille). Ne modifie pas toi-même public/changelog.json.' : ''}
-${rule10}${knownRule}${task.sensitive ? `\n11. Zone SENSIBLE (sécurité, paiement ou chiffrement) : ne modifie que ce que tu peux prouver faux ou dangereux, par le plus petit changement possible. Au moindre doute, ${task.issue ? 'explique' : 'consigne'} au lieu de modifier.` : ''}`;
+${rule10}${vigilance}${knownRule}${task.sensitive ? `\n11. Zone SENSIBLE (sécurité, paiement ou chiffrement) : ne modifie que ce que tu peux prouver faux ou dangereux, par le plus petit changement possible. Au moindre doute, ${task.issue ? 'explique' : 'consigne'} au lieu de modifier.` : ''}`;
 }
 
 function emitUsage(entries) {
@@ -464,6 +481,59 @@ ${before.slice(0, 20000)}${before.length > 20000 ? '\n[diff tronqué : lis les f
   }
 }
 
+// Valide la proposition d'une tâche « plan » et calcule le nouveau catalogue (null : rien à changer).
+// Le texte vient du moteur et finira dans de futures consignes : champs bornés, rien n'est supprimé,
+// le type et le domaine d'une tâche existante sont figés et « sensible » ne peut pas être retiré.
+function planTasks() {
+  let raw;
+  try {
+    raw = fs.readFileSync(PROPOSAL_FILE, 'utf8');
+  } catch {
+    return null;
+  }
+  const proposals = JSON.parse(raw.replace(/^\uFEFF/, ''));
+  if (!Array.isArray(proposals)) throw new Error(`${PROPOSAL_REL} doit contenir un tableau JSON.`);
+
+  const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '');
+  const tasks = TASKS.map((t) => ({ ...t }));
+  const added = [];
+  const updated = new Set();
+  for (const p of proposals) {
+    const id = clean(p?.id, 41);
+    if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(id) || /^(issue|import)-/.test(id)) {
+      say(`[avertissement] Proposition ignorée (id invalide) : ${id || '?'}`);
+      continue;
+    }
+    const title = clean(p.title, 80);
+    const focus = clean(p.focus, 1500);
+    const old = tasks.find((t) => t.id === id) ?? added.find((t) => t.id === id);
+    if (old) {
+      if ((title && title !== old.title) || (focus && focus !== old.focus)) {
+        Object.assign(old, title && { title }, focus && { focus });
+        if (!added.includes(old)) updated.add(id);
+      }
+      continue;
+    }
+    const area = clean(p.area, 30);
+    if (!area || !title || !focus || added.length >= MAX_NEW_TASKS || tasks.length + added.length >= MAX_TASKS) {
+      say(`[avertissement] Proposition ignorée (incomplète ou catalogue plein) : ${id}`);
+      continue;
+    }
+    const sensitive = p.sensitive === true || /s[eé]cu|paiement|chiffr/i.test(area);
+    added.push({ id, area, title, scope: p.scope === 'report' ? 'report' : 'fix', ...(sensitive && { sensitive }), focus });
+  }
+  return { tasks, added, updated: [...updated] };
+}
+
+// Les nouvelles tâches passent juste après la tâche courante, et « meta-taches » reste en dernier si c'est elle.
+function insertTasks(plan, task) {
+  const { tasks, added } = plan;
+  const at = tasks.findIndex((t) => t.id === task.id);
+  tasks.splice(task.id === META_TASK.id ? at : at + 1, 0, ...added);
+  if (!tasks.some((t) => t.id === META_TASK.id)) tasks.push(META_TASK);
+  return JSON.stringify(tasks) === JSON.stringify(TASKS) ? null : plan;
+}
+
 function readSummary() {
   try {
     return fs.readFileSync(SUMMARY_FILE, 'utf8').trim();
@@ -607,6 +677,33 @@ async function pickIssue(number, state) {
   };
 }
 
+// Commit du travail en cours, après la contre-expertise éventuelle.
+async function reviewAndCommit(task, logPath, startHead, stats) {
+  // Le résumé est lu avant la relecture, qui ne doit pas pouvoir l'influencer.
+  const summary = readSummary();
+  const review = REVIEWER ? await reviewDiff(task, logPath) : { ok: true };
+  if (!review.ok) {
+    const detail = `${review.reason} : retour arrière.`;
+    savePatch(task, detail, review.output);
+    rollback(startHead);
+    return { outcome: 'échec', detail };
+  }
+  const lines0 = summary.split('\n');
+  let subject = lines0[0]?.replace(/^[«"\s]+|[»"\s]+$/g, '') ?? '';
+  if (!/^[a-z]+(\([^)]+\))?: .{3,}/.test(subject)) subject = `chore(auto): ${task.title.toLowerCase()}`;
+  const changelog = task.scope === 'plan' ? null : CHANGELOG;
+  const isNote = (l) => CHANGELOG && /^\s*changelog\s*:/i.test(l);
+  const note = lines0.find(isNote)?.replace(/^[^:]*:/, '').trim();
+  const body = lines0.slice(1).filter((l) => !isNote(l)).join('\n').trim();
+  const email = { claude: 'noreply@anthropic.com', agy: 'noreply@antigravity.google', codex: 'noreply@openai.com' }[PROVIDER];
+  const coAuthor = `${PROVIDER_NAMES[PROVIDER]} (${MODEL}) <${email}>`;
+  const message = `${subject}\n\n${body ? `${body}\n\n` : ''}${task.issue ? `Fixes #${task.issue}\n\n` : ''}Tâche automatique : ${task.id}\n\nCo-Authored-By: ${coAuthor}`;
+  changelog?.update((releases) => changelog.addEntry(releases, note || 'Petites améliorations en coulisses.'));
+  git('add', '-A');
+  git('commit', '-m', message);
+  return { outcome: 'commit', detail: `${git('rev-parse', '--short', 'HEAD').trim()} ${subject} (${stats})` };
+}
+
 async function main() {
   const state = loadState();
 
@@ -685,6 +782,7 @@ async function main() {
 
   try {
     fs.rmSync(SUMMARY_FILE, { force: true });
+    fs.rmSync(PROPOSAL_FILE, { force: true });
     const code = await runClaude(buildPrompt(task, issueMode ? [] : knownFindings()) + (patch ? retryContext(patch) : ''), logPath);
     say('');
 
@@ -695,12 +793,23 @@ async function main() {
       rollback(startHead);
     } else {
       const files = changedFiles().filter((f) => !f.startsWith('.auto-improve/'));
-      if (files.length === 0) {
+      const proposal = task.scope === 'plan' && files.length === 0 ? planTasks() : null;
+      const plan = proposal && insertTasks(proposal, task);
+      if (plan) {
+        const nextId = TASKS[state.next % TASKS.length].id;
+        fs.writeFileSync(TASKS_FILE, `${JSON.stringify(plan.tasks, null, 2)}\n`);
+        ({ outcome, detail } = await reviewAndCommit(task, logPath, startHead, `${plan.added.length} tâche(s) ajoutée(s), ${plan.updated.length} précisée(s)`));
+        if (outcome === 'commit') {
+          TASKS.splice(0, TASKS.length, ...plan.tasks);
+          index = TASKS.findIndex((t) => t.id === task.id);
+          state.next = TASKS.findIndex((t) => t.id === nextId);
+        }
+      } else if (files.length === 0) {
         outcome = 'rien à faire';
         detail = 'Aucun changement proposé.';
-      } else if (task.scope === 'report') {
+      } else if (task.scope === 'report' || task.scope === 'plan') {
         outcome = 'échec';
-        detail = 'Audit : des fichiers ont été modifiés alors que la tâche est en lecture seule.';
+        detail = 'Des fichiers ont été modifiés alors que la tâche est en lecture seule.';
         savePatch(task, detail);
         rollback(startHead);
       } else {
@@ -742,29 +851,7 @@ ${failOutput}`);
             savePatch(task, detail, failOutput);
             rollback(startHead);
           } else {
-            // Le résumé est lu avant la relecture, qui ne doit pas pouvoir l'influencer.
-            const summary = readSummary();
-            const review = REVIEWER ? await reviewDiff(task, logPath) : { ok: true };
-            if (!review.ok) {
-              detail = `${review.reason} : retour arrière.`;
-              savePatch(task, detail, review.output);
-              rollback(startHead);
-            } else {
-            const lines0 = summary.split('\n');
-            let subject = lines0[0]?.replace(/^[«"\s]+|[»"\s]+$/g, '') ?? '';
-            if (!/^[a-z]+(\([^)]+\))?: .{3,}/.test(subject)) subject = `chore(auto): ${task.title.toLowerCase()}`;
-            const isNote = (l) => CHANGELOG && /^\s*changelog\s*:/i.test(l);
-            const note = lines0.find(isNote)?.replace(/^[^:]*:/, '').trim();
-            const body = lines0.slice(1).filter((l) => !isNote(l)).join('\n').trim();
-            const email = { claude: 'noreply@anthropic.com', agy: 'noreply@antigravity.google', codex: 'noreply@openai.com' }[PROVIDER];
-            const coAuthor = `${PROVIDER_NAMES[PROVIDER]} (${MODEL}) <${email}>`;
-            const message = `${subject}\n\n${body ? `${body}\n\n` : ''}${task.issue ? `Fixes #${task.issue}\n\n` : ''}Tâche automatique : ${task.id}\n\nCo-Authored-By: ${coAuthor}`;
-            CHANGELOG?.update((releases) => CHANGELOG.addEntry(releases, note || 'Petites améliorations en coulisses.'));
-            git('add', '-A');
-            git('commit', '-m', message);
-            outcome = 'commit';
-            detail = `${git('rev-parse', '--short', 'HEAD').trim()} ${subject} (${lines} lignes, ${files.length} fichier(s))`;
-            }
+            ({ outcome, detail } = await reviewAndCommit(task, logPath, startHead, `${lines} lignes, ${files.length} fichier(s)`));
           }
         }
       }
