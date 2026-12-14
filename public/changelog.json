@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-14",
+    "changes": [
+      "Un peu de ménage dans la documentation interne."
+    ]
+  },
+  {
     "version": "0.2.7",
     "date": "2026-12-14",
     "changes": [

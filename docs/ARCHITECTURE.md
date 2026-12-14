@@ -28,8 +28,8 @@ Le profil de goût (`taste.js`) agrège les avis en affinités normalisées par 
 
 ## Autour de la recherche
 
-- À plusieurs (`services/social.js`) : `users.social` (désactivé par défaut) rend visible ; il faut l'être pour voir les autres. `groupContext` réunit ce que chacun a vu ou détesté, l'âge le plus bas et toutes les limites ; `groupScore` pèse la moyenne et le moins enthousiaste. L'IA reçoit les goûts des autres sans leurs noms.
-- Limites personnelles (`services/limits.js`) : mots-clés TMDB. Elles filtrent ce qui est proposé (`filterSuggestions`, `rejectReason`), jamais les listes de la personne.
+- À plusieurs (`services/social.js`) : `users.social` (désactivé par défaut) rend visible ; il faut l'être pour voir les autres. `groupContext` réunit ce que chacun a vu ou détesté, l'âge le plus bas et toutes les limites ; `groupScore` (`reco/taste.js`) pèse la moyenne et le moins enthousiaste. L'IA reçoit les goûts des autres sans leurs noms.
+- Limites personnelles (`services/limits.js`) : mots-clés TMDB. Elles filtrent ce qui est proposé (`filterSuggestions` dans `services/parental.js`, `rejectReason` dans `reco/rank.js`), jamais les listes de la personne.
 - « Choisis pour moi » et le match (`services/suggest.js`) : sans IA ni coût.
 - Alertes (`services/alerts.js`) : calculées à la visite, au plus toutes les six heures, par comparaison avec `watch_state`. Pas de notification poussée.
 - Journal : seules les séances déclarées y entrent (fiche, ou réponse à « Alors ? »), jamais un simple « déjà vu ».
