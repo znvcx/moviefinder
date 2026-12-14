@@ -40,21 +40,26 @@ export function tryDecrypt(payload, context) {
 export const engineKeyContext = (engineUuid) => `ai_engine:${engineUuid}`;
 export const settingContext = (name) => `setting:${name}`;
 
-const SCRYPT = { N: 16384, r: 8, p: 1 };
+const SCRYPT_V1 = { N: 16384, r: 8, p: 1 };
+const SCRYPT_V2 = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(password, salt, 64, SCRYPT);
-  return `scrypt$${salt.toString('base64url')}$${hash.toString('base64url')}`;
+  const hash = crypto.scryptSync(password, salt, 64, SCRYPT_V2);
+  return `scrypt2$${salt.toString('base64url')}$${hash.toString('base64url')}`;
 }
 
 export function verifyPassword(password, stored) {
   const [algo, salt, hash] = String(stored).split('$');
-  if (algo !== 'scrypt' || !salt || !hash) return false;
+  const params = algo === 'scrypt2' ? SCRYPT_V2 : algo === 'scrypt' ? SCRYPT_V1 : null;
+  if (!params || !salt || !hash) return false;
   const expected = Buffer.from(hash, 'base64url');
-  const actual = crypto.scryptSync(password, Buffer.from(salt, 'base64url'), expected.length, SCRYPT);
+  if (expected.length === 0) return false;
+  const actual = crypto.scryptSync(password, Buffer.from(salt, 'base64url'), expected.length, params);
   return crypto.timingSafeEqual(expected, actual);
 }
+
+export const needsRehash = (stored) => !String(stored).startsWith('scrypt2$');
 
 /** Comparaison à temps constant de deux chaînes (code d'installation…). */
 export function safeEqual(a, b) {

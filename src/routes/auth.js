@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { q, uuid, now } from '../db/index.js';
 import { config } from '../config.js';
-import { hashPassword, verifyPassword, safeEqual, sha256, randomToken } from '../lib/crypto.js';
+import { hashPassword, verifyPassword, needsRehash, safeEqual, sha256, randomToken } from '../lib/crypto.js';
 import { createSession, destroySession, rateLimit, requireAuth } from '../lib/auth.js';
 import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
@@ -111,6 +111,7 @@ router.post('/login', (req, res) => {
   const valid = verifyPassword(password, user?.password_hash || DUMMY_HASH) && !!user?.password_hash;
   if (!user || !valid) throw new HttpError(401, 'Adresse e-mail ou mot de passe incorrect.');
   if (user.disabled) throw new HttpError(403, 'Ce compte a été suspendu par un administrateur.');
+  if (needsRehash(user.password_hash)) q.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), user.id);
   createSession(res, user.id);
   res.json(mePayload(user.id));
 });

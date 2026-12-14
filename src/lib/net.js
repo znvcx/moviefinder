@@ -11,6 +11,7 @@ import { HttpError } from './util.js';
 
 const UA = 'MovieFinder (+https://github.com/znvcx/moviefinder)';
 const PRIVATE_MSG = 'Les adresses du réseau local ne sont pas autorisées sur ce serveur.';
+const PUBLIC_HTTP_MSG = 'Les adresses publiques doivent utiliser https://.';
 
 const blocked = new net.BlockList();
 for (const [addr, prefix] of [
@@ -42,14 +43,20 @@ export async function assertPublicUrl(raw) {
     throw new HttpError(400, "Cette adresse n'est pas une URL valide.");
   }
   if (!['http:', 'https:'].includes(url.protocol)) throw new HttpError(400, 'Seules les adresses http et https sont acceptées.');
-  if (config.allowPrivateUrls) return url;
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (url.protocol === 'http:' && !config.allowPrivateUrls) {
+    if (net.isIP(host) && isPrivateIp(host)) throw new HttpError(400, PRIVATE_MSG);
+    throw new HttpError(400, PUBLIC_HTTP_MSG);
+  }
+  if (config.allowPrivateUrls && url.protocol === 'https:') return url;
   let addrs;
   try {
-    addrs = await dns.promises.lookup(url.hostname.replace(/^\[|\]$/g, ''), { all: true });
+    addrs = await dns.promises.lookup(host, { all: true });
   } catch {
     throw new HttpError(400, `Le domaine ${url.hostname} est introuvable.`);
   }
-  if (addrs.some((a) => isPrivateIp(a.address))) throw new HttpError(400, PRIVATE_MSG);
+  if (!config.allowPrivateUrls && addrs.some((a) => isPrivateIp(a.address))) throw new HttpError(400, PRIVATE_MSG);
+  if (url.protocol === 'http:' && addrs.some((a) => !isPrivateIp(a.address))) throw new HttpError(400, PUBLIC_HTTP_MSG);
   return url;
 }
 
@@ -58,19 +65,22 @@ export async function assertPublicUrl(raw) {
  * Sans cela, un domaine pourrait répondre « adresse publique » à la vérification puis
  * « 127.0.0.1 » à la connexion (rebinding DNS).
  */
-function safeLookup(hostname, options, callback) {
-  dns.lookup(hostname, { ...options, all: true }, (err, addrs) => {
-    if (err) return callback(err);
-    if (!config.allowPrivateUrls && addrs.some((a) => isPrivateIp(a.address))) return callback(new HttpError(400, PRIVATE_MSG));
-    if (options.all) return callback(null, addrs);
-    callback(null, addrs[0].address, addrs[0].family);
-  });
+function makeLookup(protocol) {
+  return (hostname, options, callback) => {
+    dns.lookup(hostname, { ...options, all: true }, (err, addrs) => {
+      if (err) return callback(err);
+      if (!config.allowPrivateUrls && addrs.some((a) => isPrivateIp(a.address))) return callback(new HttpError(400, PRIVATE_MSG));
+      if (protocol === 'http:' && addrs.some((a) => !isPrivateIp(a.address))) return callback(new HttpError(400, PUBLIC_HTTP_MSG));
+      if (options.all) return callback(null, addrs);
+      callback(null, addrs[0].address, addrs[0].family);
+    });
+  };
 }
 
 function request(url, { method = 'GET', headers = {}, body, signal }) {
   const mod = url.protocol === 'https:' ? https : http;
   return new Promise((resolve, reject) => {
-    const req = mod.request(url, { method, headers: { 'User-Agent': UA, 'Accept-Encoding': 'gzip, deflate, br', ...headers }, lookup: safeLookup, signal }, resolve);
+    const req = mod.request(url, { method, headers: { 'User-Agent': UA, 'Accept-Encoding': 'gzip, deflate, br', ...headers }, lookup: makeLookup(url.protocol), signal }, resolve);
     req.on('error', reject);
     req.end(body);
   });

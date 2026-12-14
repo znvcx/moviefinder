@@ -219,7 +219,10 @@ function confirmAdmin(req, password) {
 router.post('/backup', (req, res) => {
   rateLimit(`backup:${req.user.id}`, 10);
   confirmAdmin(req, req.body.password);
-  const file = path.join(config.dataDir, `backup-${process.pid}-${Date.now()}.db`);
+  const backupDir = path.join(config.dataDir, 'backups');
+  fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(backupDir, 0o700);
+  const file = path.join(backupDir, `backup-${process.pid}-${Date.now()}.db`);
   q.run('VACUUM INTO ?', file);
   fs.chmodSync(file, 0o600);
   console.log(`[base] Sauvegarde téléchargée par ${req.user.email}.`);

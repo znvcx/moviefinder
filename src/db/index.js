@@ -10,7 +10,7 @@ import { config } from '../config.js';
  */
 function applyPendingRestore() {
   const pending = path.join(config.dataDir, 'restore-pending.db');
-  if (!fs.existsSync(pending)) return;
+  if (!fs.existsSync(pending)) return false;
   if (fs.existsSync(config.dbPath)) {
     // Le journal WAL peut contenir des écritures pas encore reportées : on les reporte avant de mettre la base de côté.
     const old = new DatabaseSync(config.dbPath);
@@ -21,13 +21,18 @@ function applyPendingRestore() {
   for (const ext of ['-wal', '-shm']) fs.rmSync(config.dbPath + ext, { force: true });
   fs.renameSync(pending, config.dbPath);
   console.log("[base] Sauvegarde restaurée. L'ancienne base est gardée dans moviefinder.before-restore.db.");
+  return true;
 }
-applyPendingRestore();
+const restored = applyPendingRestore();
 
 export const db = new DatabaseSync(config.dbPath);
 // trusted_schema = OFF : une base restaurée ne peut pas faire exécuter de fonctions par ses vues ou déclencheurs.
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON;');
 db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));
+if (restored) {
+  // Une sauvegarde peut contenir d'anciens liens de réinitialisation ou des sessions révoquées depuis : on les purge.
+  db.exec('DELETE FROM reset_tokens; DELETE FROM sessions;');
+}
 
 // Colonnes ajoutées après la première version : ajoutées à une base existante si elles manquent.
 function addColumn(table, column, definition) {

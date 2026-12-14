@@ -820,3 +820,68 @@ test('prompts IA et erreurs : délimitation de seenText, sanitisation de service
   const err = await httpError('openai', fakeRes, secret);
   assert.equal(err.message.includes('sk-test-secret'), false, 'aucun préfixe de clé ne fuit à la frontière 200');
 });
+
+const { needsRehash } = await import('../src/lib/crypto.js');
+const { config } = await import('../src/config.js');
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+
+test('sécurité : scrypt2$, rétrocompatibilité scrypt$ et needsRehash', () => {
+  const h2 = hashPassword('mot-de-passe-robuste');
+  assert.equal(h2.startsWith('scrypt2$'), true);
+  assert.equal(needsRehash(h2), false);
+  assert.equal(verifyPassword('mot-de-passe-robuste', h2), true);
+  assert.equal(verifyPassword('mauvais', h2), false);
+
+  const salt = crypto.randomBytes(16);
+  const oldHash = crypto.scryptSync('ancien-mot-de-passe', salt, 64, { N: 16384, r: 8, p: 1 });
+  const h1 = `scrypt$${salt.toString('base64url')}$${oldHash.toString('base64url')}`;
+  assert.equal(needsRehash(h1), true);
+  assert.equal(verifyPassword('ancien-mot-de-passe', h1), true);
+  assert.equal(verifyPassword('mauvais', h1), false);
+});
+
+test('SSRF / HTTPS : http:// refusé pour les adresses publiques même avec allowPrivateUrls', async () => {
+  await assert.rejects(() => assertPublicUrl('http://exemple.org/v1'), /https:\/\//);
+  await assert.rejects(() => assertPublicUrl('http://8.8.8.8/v1'), /https:\/\//);
+
+  const prev = config.allowPrivateUrls;
+  config.allowPrivateUrls = true;
+  try {
+    const local = await assertPublicUrl('http://127.0.0.1:11434/v1');
+    assert.equal(local.protocol, 'http:');
+    await assert.rejects(() => assertPublicUrl('http://8.8.8.8/v1'), /https:\/\//);
+  } finally {
+    config.allowPrivateUrls = prev;
+  }
+});
+
+test('restauration : purge reset_tokens et sessions de la sauvegarde', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-restore-test-'));
+  try {
+    const pending = path.join(dir, 'restore-pending.db');
+    const db = new DatabaseSync(pending);
+    db.exec(fs.readFileSync(path.resolve('src/db/schema.sql'), 'utf8'));
+    db.exec("INSERT INTO users (uuid, email, name, password_hash, role) VALUES ('u1', 'a@b.c', 'Admin', 'scrypt2$x$y', 'admin')");
+    db.exec("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('s1', 1, '2099-01-01')");
+    db.exec("INSERT INTO reset_tokens (token_hash, user_id, expires_at) VALUES ('t1', 1, '2099-01-01')");
+    db.close();
+
+    execFileSync(
+      process.execPath,
+      [
+        '--disable-warning=ExperimentalWarning',
+        '--input-type=module',
+        '-e',
+        "import { db } from './src/db/index.js'; const s = db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n; const r = db.prepare('SELECT COUNT(*) AS n FROM reset_tokens').get().n; db.close(); if (s !== 0 || r !== 0) process.exit(1);",
+      ],
+      { env: { ...process.env, DATA_DIR: dir, APP_SECRET: '0'.repeat(64) } }
+    );
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
+  }
+});
