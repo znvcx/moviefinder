@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-15",
+    "changes": [
+      "Quand le service de films est momentanément indisponible, les pages s'affichent plus vite avec les dernières infos connues."
+    ]
+  },
+  {
     "version": "0.2.9",
     "date": "2026-12-15",
     "changes": [

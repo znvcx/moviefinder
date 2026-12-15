@@ -8,6 +8,8 @@ const MAX_INFLIGHT = 10;
 let inflight = 0;
 const queue = [];
 const pending = new Map();
+// Trêve en mémoire (clé de cache → fin en ms) après un échec servi par une copie périmée ; `expires_at` reste intact pour la purge.
+const truces = new Map();
 
 async function slot() {
   if (inflight < MAX_INFLIGHT) {
@@ -77,6 +79,11 @@ export async function tmdb(path, params = {}, ttl = 86_400) {
   const cacheKey = path + '?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').sort()).toString();
   const hit = q.one('SELECT value, expires_at FROM cache WHERE key = ?', cacheKey);
   if (hit && hit.expires_at > Date.now()) return JSON.parse(hit.value);
+  if (hit && truces.has(cacheKey)) {
+    // Panne récente : on sert la copie périmée sans réinterroger TMDB (jusqu'à 3 essais de 12 s) avant la fin de la trêve.
+    if (truces.get(cacheKey) > Date.now()) return JSON.parse(hit.value);
+    truces.delete(cacheKey);
+  }
   if (pending.has(cacheKey)) return pending.get(cacheKey);
   const p = fetchJson(path, params)
     .then((data) => {
@@ -90,7 +97,10 @@ export async function tmdb(path, params = {}, ttl = 86_400) {
     })
     .catch((err) => {
       // TMDB indisponible : une copie périmée vaut mieux qu'une page vide.
-      if (hit && !(err.status === 404)) return JSON.parse(hit.value);
+      if (hit && !(err.status === 404)) {
+        truces.set(cacheKey, Date.now() + 60_000);
+        return JSON.parse(hit.value);
+      }
       throw err;
     })
     .finally(() => pending.delete(cacheKey));
@@ -105,4 +115,7 @@ export async function testKey(key) {
 }
 
 // Purge horaire des entrées expirées depuis plus d'une semaine (elles servent encore de secours entre-temps).
-setInterval(() => q.run('DELETE FROM cache WHERE expires_at < ?', Date.now() - 7 * 86_400_000), 3600_000).unref();
+setInterval(() => {
+  q.run('DELETE FROM cache WHERE expires_at < ?', Date.now() - 7 * 86_400_000);
+  for (const [k, until] of truces) if (until <= Date.now()) truces.delete(k);
+}, 3600_000).unref();
