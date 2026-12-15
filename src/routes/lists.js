@@ -78,12 +78,21 @@ router.get('/', (req, res) => res.json({ lists: listSummaries(req.user.id) }));
 
 router.post('/', async (req, res) => {
   const name = listName(req.body.name);
-  if (q.one('SELECT COUNT(*) AS n FROM lists WHERE user_id = ?', req.user.id).n >= MAX_LISTS) throw new HttpError(400, `${MAX_LISTS} listes au plus.`);
-  const id = uuid();
-  q.run('INSERT INTO lists (uuid, user_id, name) VALUES (?, ?, ?)', id, req.user.id, name);
-  // Créer une liste depuis une fiche : le titre y entre tout de suite.
+  const overQuota = () => q.one('SELECT COUNT(*) AS n FROM lists WHERE user_id = ?', req.user.id).n >= MAX_LISTS;
+  if (overQuota()) throw new HttpError(400, `${MAX_LISTS} listes au plus.`);
+  // Créer une liste depuis une fiche : le titre y entre tout de suite. Il est récupéré avant la création,
+  // pour ne pas laisser une liste vide s'il est refusé.
   const first = req.body.item;
-  if (first) await addItem(req.user, ownList(req.user, id), parseMedia(first.media), parseId(first.id));
+  const firstMedia = first ? parseMedia(first.media) : null;
+  const firstId = first ? parseId(first.id) : null;
+  if (first) await ensureTitle(req.user, firstMedia, firstId);
+  const id = uuid();
+  // Après l'attente, le quota est revérifié et la liste créée dans la même transaction synchrone.
+  tx(() => {
+    if (overQuota()) throw new HttpError(400, `${MAX_LISTS} listes au plus.`);
+    q.run('INSERT INTO lists (uuid, user_id, name) VALUES (?, ?, ?)', id, req.user.id, name);
+    if (first) addItemSync(req.user, ownList(req.user, id), firstMedia, firstId);
+  });
   res.status(201).json({ list: listSummaries(req.user.id).find((l) => l.id === id) });
 });
 
