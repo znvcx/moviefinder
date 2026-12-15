@@ -885,3 +885,119 @@ test('restauration : purge reset_tokens et sessions de la sauvegarde', () => {
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
   }
 });
+
+test('import : conserve position et note des programmes et reste rétrocompatible', () => {
+  const payload = {
+    marks: [],
+    lists: [
+      {
+        name: 'Soirée SF',
+        items: [
+          { media: 'movie', tmdbId: 603, title: 'Matrix', position: 1, note: 'Pour commencer' },
+          { media: 'movie', tmdbId: 157336, title: 'Interstellar' },
+        ],
+      },
+    ],
+  };
+  const { lists } = readFiles([{ name: 'moviefinder-export.json', text: JSON.stringify(payload) }]);
+  const items = lists.get('Soirée SF');
+  assert.equal(items.length, 2);
+  assert.deepEqual(items[0], { media: 'movie', tmdb: 603, title: 'Matrix', position: 1, note: 'Pour commencer' });
+  assert.deepEqual(items[1], { media: 'movie', tmdb: 157336, title: 'Interstellar', position: null, note: '' });
+});
+
+test('restauration : refuse une sauvegarde aux colonnes incompatibles sans toucher la base active', async () => {
+  const { validateBackup } = await import('../src/db/index.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-backup-compat-'));
+  try {
+    const bad = path.join(dir, 'bad.db');
+    const bdb = new DatabaseSync(bad);
+    bdb.exec('CREATE TABLE users (id INTEGER PRIMARY KEY); CREATE TABLE marks (user_id INTEGER); CREATE TABLE settings (key TEXT); CREATE TABLE searches (id INTEGER);');
+    bdb.close();
+    assert.throws(() => validateBackup(bad), /columns:users/);
+
+    const active = path.join(dir, 'moviefinder.db');
+    const adb = new DatabaseSync(active);
+    adb.exec(fs.readFileSync(path.resolve('src/db/schema.sql'), 'utf8'));
+    adb.exec("INSERT INTO users (uuid, email, name, password_hash, role) VALUES ('keep-me', 'k@b.c', 'Keep', 'scrypt2$x$y', 'admin')");
+    adb.close();
+
+    fs.copyFileSync(bad, path.join(dir, 'restore-pending.db'));
+    execFileSync(
+      process.execPath,
+      [
+        '--disable-warning=ExperimentalWarning',
+        '--input-type=module',
+        '-e',
+        "import { db } from './src/db/index.js'; const row = db.prepare('SELECT uuid FROM users').get(); db.close(); if (row?.uuid !== 'keep-me') process.exit(1);",
+      ],
+      { env: { ...process.env, DATA_DIR: dir, APP_SECRET: '0'.repeat(64) } }
+    );
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
+  }
+});
+
+test('alertes : retente après une panne totale de TMDB sans attendre six heures', async () => {
+  const { db } = await import('../src/db/index.js');
+  const { refreshAlerts } = await import('../src/services/alerts.js');
+  const uid = db.prepare("INSERT INTO users (uuid, email, name, password_hash) VALUES ('u-alert-retry', 'alert@test.local', 'Alert', 'x')").run().lastInsertRowid;
+  db.prepare('INSERT INTO marks (user_id, media, tmdb_id, watchlist) VALUES (?, ?, ?, 1)').run(uid, 'movie', 999001);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(uid);
+  const realFetch = globalThis.fetch;
+  setTmdbKey('test-key');
+  try {
+    globalThis.fetch = async () => new Response('down', { status: 503 });
+    await refreshAlerts(user);
+    const afterFail = db.prepare('SELECT alerts_checked_at FROM users WHERE id = ?').get(uid).alerts_checked_at;
+    assert.ok(afterFail, 'alerts_checked_at devrait être renseigné');
+    // Le prochain passage est avancé (environ 15 min avant expiration, pas 6h complètes).
+    const ageMs = Date.now() - Date.parse(afterFail.replace(' ', 'T') + 'Z');
+    assert.ok(ageMs > 5 * 3600_000, `délai attendu court après échec, obtenu ageMs=${ageMs}`);
+
+    // Simule l'écoulement du court délai et le retour de TMDB.
+    db.prepare("UPDATE users SET alerts_checked_at = datetime('now', '-7 hours') WHERE id = ?").run(uid);
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ id: 999001, title: 'Retour TMDB', release_date: '2025-01-01', 'watch/providers': { results: {} } }), { status: 200 });
+    await refreshAlerts(user);
+    const ws = db.prepare('SELECT data FROM watch_state WHERE user_id = ? AND tmdb_id = 999001').get(uid);
+    assert.ok(ws, 'watch_state doit être enregistré une fois TMDB revenu');
+  } finally {
+    globalThis.fetch = realFetch;
+    setTmdbKey(null);
+    db.prepare('DELETE FROM users WHERE id = ?').run(uid);
+  }
+});
+
+test('unzip : borne la taille décompressée des archives importées', async () => {
+  const zlib = await import('node:zlib');
+  const { unzip } = await import('../public/js/unzip.js');
+  const raw = Buffer.alloc(21 * 1024 * 1024, 0x41);
+  const comp = zlib.deflateRawSync(raw);
+  const name = Buffer.from('big.csv');
+  const local = Buffer.alloc(30 + name.length);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(comp.length, 18);
+  local.writeUInt32LE(raw.length, 22);
+  local.writeUInt16LE(name.length, 26);
+  name.copy(local, 30);
+
+  const central = Buffer.alloc(46 + name.length);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(comp.length, 20);
+  central.writeUInt32LE(raw.length, 24);
+  central.writeUInt16LE(name.length, 28);
+  name.copy(central, 46);
+
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(central.length, 12);
+  eocd.writeUInt32LE(local.length + comp.length, 16);
+
+  const zip = Buffer.concat([local, comp, central, eocd]);
+  await assert.rejects(() => unzip(zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength)), /taille maximale/i);
+});

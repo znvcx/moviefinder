@@ -57,6 +57,36 @@ const BRANCH = process.env.AIM_BRANCH || CONFIG.branch || 'main';
 
 // Fichiers qu'une exécution automatique ne doit jamais modifier : retour arrière si c'est le cas.
 const PROTECTED = [...CONFIG.protected, '^[.]auto-improve/', '^scripts/auto-improve/'].map((re) => new RegExp(re));
+const TASKS_REL = 'scripts/auto-improve/tasks.json';
+
+function isProtectedFile(file, task) {
+  if (task?.scope === 'plan' && file === TASKS_REL) return false;
+  return PROTECTED.some((re) => re.test(file));
+}
+
+function validateTasksCatalog() {
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(path.join(ROOT, TASKS_REL), 'utf8'));
+  } catch (err) {
+    return `Catalogue tasks.json invalide (${err.message})`;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return 'Catalogue tasks.json invalide : tableau non vide attendu.';
+  const valid = parsed.every(
+    (t) =>
+      t &&
+      typeof t === 'object' &&
+      typeof t.id === 'string' &&
+      t.id.trim() &&
+      typeof t.title === 'string' &&
+      t.title.trim() &&
+      typeof t.scope === 'string' &&
+      t.scope.trim() &&
+      typeof t.focus === 'string' &&
+      t.focus.trim(),
+  );
+  return valid ? null : 'Catalogue tasks.json invalide : chaque tâche doit définir id, title, scope et focus.';
+}
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
@@ -707,7 +737,8 @@ async function main() {
         savePatch(task, detail);
         rollback(startHead);
       } else {
-        const bad = files.filter((f) => PROTECTED.some((re) => re.test(f)));
+        const bad = files.filter((f) => isProtectedFile(f, task));
+        const catalogErr = !bad.length && task.scope === 'plan' && files.includes(TASKS_REL) ? validateTasksCatalog() : null;
         git('add', '-A');
         const stat = git('diff', '--cached', '--numstat').trim().split('\n').filter(Boolean);
         const lines = stat.reduce((n, l) => {
@@ -718,6 +749,10 @@ async function main() {
 
         if (bad.length) {
           detail = `Fichiers protégés modifiés (${bad.join(', ')}) : retour arrière.`;
+          savePatch(task, detail);
+          rollback(startHead);
+        } else if (catalogErr) {
+          detail = `${catalogErr} : retour arrière.`;
           savePatch(task, detail);
           rollback(startHead);
         } else if (lines > MAX_CHANGED_LINES || files.length > MAX_FILES) {

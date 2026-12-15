@@ -2,8 +2,7 @@ import { Router } from 'express';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { q } from '../db/index.js';
+import { q, validateBackup } from '../db/index.js';
 import { HttpError, cleanText, clamp } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { verifyPassword } from '../lib/crypto.js';
@@ -140,12 +139,12 @@ router.patch('/users/:id', (req, res) => {
     if (!['user', 'admin'].includes(req.body.role)) throw new HttpError(400, 'Rôle invalide.');
     // Un administrateur n'a pas de contrôle parental.
     q.run('UPDATE users SET role = ?, max_age = CASE WHEN ? = \'admin\' THEN NULL ELSE max_age END WHERE id = ?', req.body.role, req.body.role, u.id);
-    console.log(`[admin] ${req.user.email} : ${u.email} devient ${req.body.role === 'admin' ? 'administrateur' : 'membre'}.`);
+    console.log(`[admin] #${req.user.id} : compte #${u.id} devient ${req.body.role === 'admin' ? 'administrateur' : 'membre'}.`);
   }
   if (req.body.disabled !== undefined) {
     q.run('UPDATE users SET disabled = ? WHERE id = ?', req.body.disabled ? 1 : 0, u.id);
     if (req.body.disabled) q.run('DELETE FROM sessions WHERE user_id = ?', u.id);
-    console.log(`[admin] ${req.user.email} : ${u.email} ${req.body.disabled ? 'suspendu' : 'réactivé'}.`);
+    console.log(`[admin] #${req.user.id} : compte #${u.id} ${req.body.disabled ? 'suspendu' : 'réactivé'}.`);
   }
   if (req.body.maxAge !== undefined) {
     const age = req.body.maxAge === null ? null : Number(req.body.maxAge);
@@ -160,7 +159,7 @@ router.patch('/users/:id', (req, res) => {
 router.post('/users/:id/reset-link', (req, res) => {
   const u = target(req);
   if (u.disabled) throw new HttpError(400, "Ce compte est suspendu : réactive-le d'abord.");
-  console.log(`[admin] ${req.user.email} crée un lien de mot de passe pour ${u.email}.`);
+  console.log(`[admin] #${req.user.id} crée un lien de mot de passe pour #${u.id}.`);
   res.json(createResetToken(u.id));
 });
 
@@ -225,7 +224,7 @@ router.post('/backup', (req, res) => {
   const file = path.join(backupDir, `backup-${process.pid}-${Date.now()}.db`);
   q.run('VACUUM INTO ?', file);
   fs.chmodSync(file, 0o600);
-  console.log(`[base] Sauvegarde téléchargée par ${req.user.email}.`);
+  console.log(`[base] Sauvegarde téléchargée par #${req.user.id}.`);
   const name = `moviefinder-${new Date().toISOString().slice(0, 10)}.db`;
   res.download(file, name, { headers: { 'Cache-Control': 'no-store' } }, () => fs.rm(file, { force: true }, () => {}));
 });
@@ -249,15 +248,7 @@ router.post('/restore', express.raw({ type: 'application/octet-stream', limit: '
   fs.writeFileSync(upload, body, { mode: 0o600 });
   let check;
   try {
-    const t = new DatabaseSync(upload, { readOnly: true });
-    try {
-      const tables = new Set(t.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
-      if (!['users', 'marks', 'settings', 'searches'].every((x) => tables.has(x))) throw new Error('tables');
-      if (t.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('integrity');
-      check = { users: t.prepare('SELECT COUNT(*) AS n FROM users').get().n, admins: t.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get().n };
-    } finally {
-      t.close();
-    }
+    check = validateBackup(upload);
   } catch {
     fs.rmSync(upload, { force: true });
     throw new HttpError(400, "Ce fichier n'est pas une sauvegarde de MovieFinder valide, ou il est abîmé.");
@@ -267,7 +258,7 @@ router.post('/restore', express.raw({ type: 'application/octet-stream', limit: '
     throw new HttpError(400, "Cette sauvegarde n'a aucun administrateur actif : personne ne pourrait plus gérer l'instance.");
   }
   fs.renameSync(upload, path.join(config.dataDir, 'restore-pending.db'));
-  console.log(`[base] Restauration demandée par ${req.user.email} : redémarrage.`);
+  console.log(`[base] Restauration demandée par #${req.user.id} : redémarrage.`);
   res.json({ ok: true, users: check.users });
   // Code de sortie non nul : systemd (Restart=on-failure) relance le service, qui charge la sauvegarde au démarrage.
   res.on('finish', () => setTimeout(() => process.emit('mf:restart'), 300));

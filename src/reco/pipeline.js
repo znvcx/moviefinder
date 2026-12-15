@@ -47,8 +47,10 @@ const RANK_LIST = 30;
 
 function chainOf(parentId, userId) {
   const chain = [];
+  const visited = new Set();
   let id = parentId;
-  while (id && chain.length < 6) {
+  while (id && !visited.has(id)) {
+    visited.add(id);
     const row = q.one('SELECT * FROM searches WHERE id = ? AND user_id = ?', id, userId);
     if (!row) break;
     chain.unshift(row);
@@ -84,12 +86,13 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
   );
   const parent = parentUuid ? q.one('SELECT * FROM searches WHERE uuid = ? AND user_id = ?', String(parentUuid), user.id) : null;
   if (parentUuid && !parent) throw new HttpError(404, 'Recherche introuvable.');
-  const chain = parent ? chainOf(parent.id, user.id) : [];
+  const ancestors = parent ? chainOf(parent.id, user.id) : [];
+  const chain = ancestors.slice(-6);
   const history = chain.map((r) => r.prompt);
   const rawFull = [...history, mode === 'more' ? null : prompt].filter(Boolean).join('\nThen: ');
   const fullPrompt = rawFull.length > 1200 ? '…' + rawFull.slice(-1199) : rawFull;
   // Ce qui a déjà été montré dans ce fil n'est pas reproposé.
-  const exclude = new Set(chain.flatMap((r) => (jsonParse(r.results, {}).items || []).map((i) => i.ref)));
+  const exclude = new Set(ancestors.flatMap((r) => (jsonParse(r.results, {}).items || []).map((i) => i.ref)));
 
   const engines = enginesFor(user);
   let usedAI = false;
@@ -155,6 +158,7 @@ export async function runSearch({ user, prompt, media = 'any', parentUuid = null
   const kept = [];
   const rejected = {};
   for (let start = 0; start < ranked.length && kept.length < RANK_LIST && start < DETAIL_BATCH * 2; start += DETAIL_BATCH) {
+    checkAborted(signal);
     const batch = ranked.slice(start, start + DETAIL_BATCH);
     const full = await pool(batch, 8, ({ c }) => getDetails(c.media, c.id, { language, region }));
     full.forEach((d, i) => {

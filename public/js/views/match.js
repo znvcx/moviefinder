@@ -7,6 +7,8 @@ export async function render(el, id) {
   let alive = true;
   let data = await api.get(`/match/${id}`);
   let shown = null;
+  let voting = false;
+  let version = 0;
   el.innerHTML = `<div class="page narrow match">
     <h1 class="h-page">Le match</h1>
     <p class="muted" data-members></p>
@@ -44,23 +46,33 @@ export async function render(el, id) {
 
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-vote]');
-    if (!b) return;
-    b.disabled = true;
+    if (!b || voting) return;
+    voting = true;
+    const buttons = el.querySelectorAll('[data-vote]');
+    for (const btn of buttons) btn.disabled = true;
+    version++;
     try {
-      data = await api.post(`/match/${id}/vote`, { ref: b.dataset.ref, yes: b.dataset.vote === 'yes' });
+      const nextData = await api.post(`/match/${id}/vote`, { ref: b.dataset.ref, yes: b.dataset.vote === 'yes' });
+      version++;
+      data = nextData;
       if (alive) paint();
     } catch (err) {
-      b.disabled = false;
+      for (const btn of buttons) btn.disabled = false;
       toastError(err);
+    } finally {
+      voting = false;
     }
   });
 
   paint();
   const timer = setInterval(async () => {
-    if (document.hidden) return;
+    if (document.hidden || voting) return;
+    const seq = version;
     try {
-      data = await api.get(`/match/${id}`);
-      if (alive) paint();
+      const fresh = await api.get(`/match/${id}`);
+      if (!alive || voting || seq !== version) return;
+      data = fresh;
+      paint();
     } catch {}
   }, 4000);
   return () => {

@@ -70,7 +70,7 @@ router.post('/email', (req, res) => {
   // L'adresse sert à se connecter : les autres appareils et les liens de réinitialisation en cours sont annulés.
   q.run('DELETE FROM reset_tokens WHERE user_id = ?', req.user.id);
   const revoked = revokeOtherSessions(req, req.user.id);
-  console.log(`[comptes] ${req.user.email} devient ${email}.`);
+  console.log(`[comptes] compte #${req.user.id} : adresse modifiée.`);
   res.json({ ...mePayload(req.user.id), revoked });
 });
 
@@ -159,7 +159,7 @@ router.post('/link', (req, res) => {
     db.exec('ROLLBACK');
     throw err;
   }
-  console.log(`[comptes] ${me.sso_user} reprend le compte ${target.email}.`);
+  console.log(`[comptes] compte #${me.id} rattaché au compte #${target.id}.`);
   createSession(res, target.id, 'sso');
   res.json(mePayload(target.id));
 });
@@ -167,7 +167,7 @@ router.post('/link', (req, res) => {
 router.delete('/', (req, res) => {
   rateLimit(`delete:${req.user.id}`, 5);
   if (req.user.password_hash ? !verifyPassword(String(req.body.password || ''), req.user.password_hash) : req.body.confirm !== true) throw new HttpError(400, 'Mot de passe incorrect.');
-  console.log(`[comptes] ${req.user.email} supprime son compte.`);
+  console.log(`[comptes] compte #${req.user.id} supprimé.`);
   if (req.user.role === 'admin' && q.one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").n <= 1) {
     throw new HttpError(400, "Tu es le seul administrateur : nomme quelqu'un d'autre avant de supprimer ton compte.");
   }
@@ -191,17 +191,25 @@ router.get('/export', (req, res) => {
   const itemsByList = new Map();
   if (listRows.length) {
     const itemRows = q.all(
-      `SELECT i.list_id, i.media, i.tmdb_id, i.added_at, t.data FROM list_items i
+      `SELECT i.list_id, i.media, i.tmdb_id, i.position, i.note, i.added_at, t.data FROM list_items i
        JOIN lists l ON l.id = i.list_id
        JOIN titles t ON t.media = i.media AND t.tmdb_id = i.tmdb_id
-       WHERE l.user_id = ? ORDER BY i.added_at DESC`,
+       WHERE l.user_id = ? ORDER BY COALESCE(i.position, 999999) ASC, i.added_at DESC`,
       req.user.id
     );
     for (const r of itemRows) {
       const t = jsonParse(r.data, {});
       let arr = itemsByList.get(r.list_id);
       if (!arr) itemsByList.set(r.list_id, (arr = []));
-      arr.push({ media: r.media, tmdbId: r.tmdb_id, title: t.title, year: t.year, addedAt: r.added_at });
+      arr.push({
+        media: r.media,
+        tmdbId: r.tmdb_id,
+        title: t.title,
+        year: t.year,
+        ...(r.position != null ? { position: r.position } : {}),
+        ...(r.note ? { note: r.note } : {}),
+        addedAt: r.added_at,
+      });
     }
   }
   const lists = listRows.map((l) => ({ name: l.name, items: itemsByList.get(l.id) || [] }));

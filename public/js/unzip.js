@@ -2,10 +2,34 @@
 // Sans bibliothèque : le répertoire central du ZIP, puis DecompressionStream pour les fichiers compressés.
 
 const decoder = new TextDecoder();
+const MAX_ENTRY_BYTES = 20 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
 
-async function inflate(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+async function inflate(bytes, maxBytes) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("L'archive ZIP dépasse la taille maximale autorisée.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
 }
 
 /** Fichiers de l'archive dont le nom passe le filtre, en texte : [{ name, text }]. */
@@ -22,6 +46,7 @@ export async function unzip(buffer, keep = () => true) {
   const count = dv.getUint16(end + 10, true);
   let off = dv.getUint32(end + 16, true);
   const out = [];
+  let totalExtracted = 0;
   for (let n = 0; n < count && off + 46 <= buffer.byteLength; n++) {
     if (dv.getUint32(off, true) !== 0x02014b50) break;
     const method = dv.getUint16(off + 10, true);
@@ -36,7 +61,12 @@ export async function unzip(buffer, keep = () => true) {
     const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
     const data = new Uint8Array(buffer, start, size);
     if (method !== 0 && method !== 8) continue;
-    out.push({ name, text: decoder.decode(method === 8 ? await inflate(data) : data) });
+    const remaining = MAX_TOTAL_BYTES - totalExtracted;
+    const maxForEntry = Math.min(MAX_ENTRY_BYTES, remaining);
+    if (method === 0 && data.byteLength > maxForEntry) throw new Error("L'archive ZIP dépasse la taille maximale autorisée.");
+    const raw = method === 8 ? await inflate(data, maxForEntry) : data;
+    totalExtracted += raw.byteLength;
+    out.push({ name, text: decoder.decode(raw) });
   }
   return out;
 }

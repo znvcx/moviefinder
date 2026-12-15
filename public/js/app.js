@@ -112,7 +112,10 @@ function shell() {
     </nav>
     <div id="sheet"></div>
     ${footer()}`;
-  bindShell();
+  shellCleanup?.();
+  const ac = new AbortController();
+  shellCleanup = () => ac.abort();
+  bindShell(ac.signal);
   api
     .get('/alerts')
     .then((r) => paintBell(r.unread))
@@ -129,7 +132,9 @@ function paintBell(n) {
 window.addEventListener('mf:alerts', (e) => paintBell(e.detail));
 
 
-function bindShell() {
+let shellCleanup = null;
+
+function bindShell(signal) {
   const btn = $('.avatar');
   const pop = $('.menu-pop');
   const close = () => {
@@ -141,7 +146,7 @@ function bindShell() {
     pop.hidden = !pop.hidden;
     btn.setAttribute('aria-expanded', String(!pop.hidden));
   });
-  document.addEventListener('click', (e) => !e.target.closest('.menu') && close());
+  document.addEventListener('click', (e) => !e.target.closest('.menu') && close(), { signal });
   pop.addEventListener('click', (e) => e.target.closest('a') && close());
   $('[data-logout]')?.addEventListener('click', async () => {
     await api.post('/auth/logout').catch(() => {});
@@ -149,10 +154,10 @@ function bindShell() {
     location.hash = '#/';
     boot();
   });
-  bindQuick();
+  bindQuick(signal);
 }
 
-function bindQuick() {
+function bindQuick(signal) {
   const input = $('#quick');
   const list = $('#quick-list');
   let items = [];
@@ -205,7 +210,7 @@ function bindQuick() {
     input.value = '';
     show(false);
   });
-  document.addEventListener('click', (e) => !e.target.closest('.quick') && show(false));
+  document.addEventListener('click', (e) => !e.target.closest('.quick') && show(false), { signal });
 }
 
 // ---------------------------------------------------------------- routage
@@ -215,6 +220,8 @@ async function route() {
   const pub = PUBLIC.find(([re]) => re.test(hash));
   if (pub && !(pub[2] && state.me)) {
     cleanup?.();
+    shellCleanup?.();
+    shellCleanup = null;
     currentKey = null;
     title.close();
     app.innerHTML = '';
@@ -224,6 +231,8 @@ async function route() {
   if (!state.me) {
     cleanup?.();
     cleanup = null;
+    shellCleanup?.();
+    shellCleanup = null;
     currentKey = null;
     app.innerHTML = '';
     cleanup = (await auth.render(app)) || null;
@@ -251,7 +260,10 @@ async function renderView(hash) {
   cleanup?.();
   cleanup = null;
   currentKey = key;
-  for (const a of document.querySelectorAll('[data-nav]')) a.toggleAttribute('aria-current', a.dataset.nav === nav);
+  for (const a of document.querySelectorAll('[data-nav]')) {
+    if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
   const el = $('#view');
   const params = re.exec(hash).slice(1);
   ambient(null);

@@ -7,6 +7,7 @@ import { userProviders } from '../routes/auth.js';
 import { userCtx } from './marks.js';
 
 const EVERY_MS = 6 * 3600_000;
+const RETRY_ON_FAILURE_MS = 15 * 60_000;
 
 export function notify(userId, { key, message, link }) {
   q.run('INSERT OR IGNORE INTO alerts (user_id, key, message, link) VALUES (?, ?, ?, ?)', userId, key, message, link);
@@ -36,6 +37,10 @@ export async function refreshAlerts(user) {
   );
   const mine = new Set(userProviders(user));
   const details = await pool(followed, 6, (f) => getDetails(f.media, f.tmdb_id, userCtx(user)));
+  if (followed.length && details.every((d) => !d || d instanceof Error)) {
+    q.run('UPDATE users SET alerts_checked_at = ? WHERE id = ?', now(-(EVERY_MS - RETRY_ON_FAILURE_MS)), user.id);
+    return;
+  }
   tx(() => {
     details.forEach((d, i) => {
       if (!d || d instanceof Error) return;

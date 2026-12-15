@@ -4,13 +4,88 @@ import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.js';
 
+const SCHEMA_SQL = fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8');
+
+const REQUIRED_COLUMNS = {
+  users: ['id', 'uuid', 'email', 'password_hash', 'role', 'disabled'],
+  marks: ['user_id', 'media', 'tmdb_id', 'seen', 'rating', 'watchlist'],
+  settings: ['key', 'value'],
+  searches: ['id', 'uuid', 'user_id', 'prompt'],
+};
+
+function addColumn(conn, table, column, definition) {
+  if (!conn.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) conn.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+
+function applyMigrations(conn) {
+  conn.exec(SCHEMA_SQL);
+  // Colonnes ajoutées après la première version : ajoutées à une base existante si elles manquent.
+  addColumn(conn, 'users', 'providers', "TEXT NOT NULL DEFAULT '[]'");
+  addColumn(conn, 'users', 'max_age', 'INTEGER');
+  addColumn(conn, 'users', 'sso_user', 'TEXT');
+  conn.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_sso ON users (sso_user) WHERE sso_user IS NOT NULL');
+  addColumn(conn, 'users', 'stremio_token', 'TEXT');
+  addColumn(conn, 'users', 'stremio_token_enc', 'TEXT');
+  addColumn(conn, 'users', 'stremio_used_at', 'TEXT');
+  addColumn(conn, 'users', 'stremio_search', 'INTEGER NOT NULL DEFAULT 1');
+  conn.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_stremio ON users (stremio_token) WHERE stremio_token IS NOT NULL');
+  addColumn(conn, 'sessions', 'device', "TEXT NOT NULL DEFAULT ''");
+  addColumn(conn, 'sessions', 'last_used_at', 'TEXT');
+  addColumn(conn, 'sessions', 'via', "TEXT NOT NULL DEFAULT 'password'");
+  addColumn(conn, 'users', 'social', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn(conn, 'users', 'limits', "TEXT NOT NULL DEFAULT '{}'");
+  addColumn(conn, 'users', 'alerts_checked_at', 'TEXT');
+  addColumn(conn, 'list_items', 'position', 'INTEGER');
+  addColumn(conn, 'list_items', 'note', "TEXT NOT NULL DEFAULT ''");
+}
+
+/** Contrôle qu'une sauvegarde SQLite est intègre, compatible avec le schéma attendu et initialisable. */
+export function validateBackup(filePath) {
+  const ro = new DatabaseSync(filePath, { readOnly: true });
+  try {
+    const tables = new Set(ro.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
+    for (const [table, cols] of Object.entries(REQUIRED_COLUMNS)) {
+      if (!tables.has(table)) throw new Error(`table:${table}`);
+      const present = new Set(ro.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+      if (!cols.every((c) => present.has(c))) throw new Error(`columns:${table}`);
+    }
+    if (ro.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('integrity');
+  } finally {
+    ro.close();
+  }
+  const probePath = `${filePath}.probe-${process.pid}-${Date.now()}`;
+  fs.copyFileSync(filePath, probePath);
+  try {
+    const probe = new DatabaseSync(probePath);
+    try {
+      probe.exec('PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;');
+      applyMigrations(probe);
+      return {
+        users: probe.prepare('SELECT COUNT(*) AS n FROM users').get().n,
+        admins: probe.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get().n,
+      };
+    } finally {
+      probe.close();
+    }
+  } finally {
+    for (const ext of ['', '-wal', '-shm']) fs.rmSync(probePath + ext, { force: true });
+  }
+}
+
 /**
  * Restauration demandée depuis l'administration : la base téléversée attend dans restore-pending.db.
- * Elle remplace la base au démarrage, avant toute ouverture ; l'ancienne est gardée à côté.
+ * Elle est validée sur copie avant de remplacer la base active ; l'ancienne est gardée à côté.
  */
 function applyPendingRestore() {
   const pending = path.join(config.dataDir, 'restore-pending.db');
   if (!fs.existsSync(pending)) return false;
+  try {
+    validateBackup(pending);
+  } catch (err) {
+    console.error('[base] Sauvegarde en attente invalide, restauration annulée :', err.message);
+    fs.rmSync(pending, { force: true });
+    return false;
+  }
   if (fs.existsSync(config.dbPath)) {
     // Le journal WAL peut contenir des écritures pas encore reportées : on les reporte avant de mettre la base de côté.
     const old = new DatabaseSync(config.dbPath);
@@ -26,46 +101,26 @@ function applyPendingRestore() {
 const restored = applyPendingRestore();
 
 export const db = new DatabaseSync(config.dbPath);
-// trusted_schema = OFF : une base restaurée ne peut pas faire exécuter de fonctions par ses vues ou déclencheurs.
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON;');
-db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));
-if (restored) {
-  // Une sauvegarde peut contenir d'anciens liens de réinitialisation ou des sessions révoquées depuis : on les purge.
-  db.exec('DELETE FROM reset_tokens; DELETE FROM sessions;');
+try {
+  // trusted_schema = OFF : une base restaurée ne peut pas faire exécuter de fonctions par ses vues ou déclencheurs.
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON;');
+  applyMigrations(db);
+  if (restored) {
+    // Une sauvegarde peut contenir d'anciens liens de réinitialisation ou des sessions révoquées depuis : on les purge.
+    db.exec('DELETE FROM reset_tokens; DELETE FROM sessions;');
+  }
+} catch (err) {
+  if (restored) {
+    const before = path.join(config.dataDir, 'moviefinder.before-restore.db');
+    try { db.close(); } catch {}
+    if (fs.existsSync(before)) {
+      for (const ext of ['', '-wal', '-shm']) fs.rmSync(config.dbPath + ext, { force: true });
+      fs.renameSync(before, config.dbPath);
+      console.error('[base] Échec de l’initialisation après restauration : ancienne base rétablie.');
+    }
+  }
+  throw err;
 }
-
-// Colonnes ajoutées après la première version : ajoutées à une base existante si elles manquent.
-function addColumn(table, column, definition) {
-  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-}
-// Plateformes de la personne (identifiants TMDB des fournisseurs, en JSON).
-addColumn('users', 'providers', "TEXT NOT NULL DEFAULT '[]'");
-// Contrôle parental : âge maximal des titres proposés (NULL = aucun filtre). Réglé par un administrateur.
-addColumn('users', 'max_age', 'INTEGER');
-// Identifiant du compte sur le portail (SSO YunoHost ou autre proxy d'authentification).
-addColumn('users', 'sso_user', 'TEXT');
-db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_sso ON users (sso_user) WHERE sso_user IS NOT NULL');
-// Addon Stremio : empreinte du jeton secret de l'adresse d'installation, et le jeton chiffré (pour le réafficher).
-addColumn('users', 'stremio_token', 'TEXT');
-addColumn('users', 'stremio_token_enc', 'TEXT');
-// Dernière visite de Stremio (à 5 minutes près), affichée dans les réglages.
-addColumn('users', 'stremio_used_at', 'TEXT');
-// La recherche de Stremio est-elle confiée à l'IA pour ce compte ? Activé par défaut.
-addColumn('users', 'stremio_search', 'INTEGER NOT NULL DEFAULT 1');
-db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_stremio ON users (stremio_token) WHERE stremio_token IS NOT NULL');
-// Sessions : appareil (navigateur et système), dernière activité, et origine (« sso » : ouverte par le portail).
-addColumn('sessions', 'device', "TEXT NOT NULL DEFAULT ''");
-addColumn('sessions', 'last_used_at', 'TEXT');
-addColumn('sessions', 'via', "TEXT NOT NULL DEFAULT 'password'");
-
-// Visible des autres personnes de l'instance (recherche à plusieurs, conseils). Désactivé par défaut.
-addColumn('users', 'social', 'INTEGER NOT NULL DEFAULT 0');
-// Ce que la personne ne veut pas qu'on lui propose : { keys: [], words: [] }.
-addColumn('users', 'limits', "TEXT NOT NULL DEFAULT '{}'");
-addColumn('users', 'alerts_checked_at', 'TEXT');
-// Programmes : ordre de visionnage et mot d'explication par titre.
-addColumn('list_items', 'position', 'INTEGER');
-addColumn('list_items', 'note', "TEXT NOT NULL DEFAULT ''");
 
 const cache = new Map();
 function stmt(sql) {

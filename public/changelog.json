@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.9",
+    "date": "2026-12-15",
+    "changes": [
+      "Renforcement de la sécurité des mots de passe, des restaurations et des sauvegardes."
+    ]
+  },
+  {
     "version": "0.2.8",
     "date": "2026-12-14",
     "changes": [

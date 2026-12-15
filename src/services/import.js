@@ -120,7 +120,15 @@ export function readFiles(files) {
         }
         for (const l of Array.isArray(data.lists) ? data.lists : []) {
           const listName = cleanText(l?.name, 60);
-          const items = (Array.isArray(l?.items) ? l.items : []).filter((i) => i && ['movie', 'tv'].includes(i.media) && validTmdbId(i.tmdbId)).map((i) => ({ media: i.media, tmdb: i.tmdbId, title: cleanText(i.title, 200) }));
+          const items = (Array.isArray(l?.items) ? l.items : [])
+            .filter((i) => i && ['movie', 'tv'].includes(i.media) && validTmdbId(i.tmdbId))
+            .map((i) => ({
+              media: i.media,
+              tmdb: i.tmdbId,
+              title: cleanText(i.title, 200),
+              position: Number.isInteger(i.position) && i.position > 0 && i.position <= 10_000 ? i.position : null,
+              note: cleanText(i.note, 240),
+            }));
           addList(listName, items);
         }
       }
@@ -326,7 +334,7 @@ export async function runImport(user, { entries, lists }, onProgress = () => {})
           return null;
         }
         await ensureTitle(user, found.media, found.id);
-        return found;
+        return { found, position: e.position ?? null, note: e.note || '' };
       } finally {
         tick();
       }
@@ -335,9 +343,9 @@ export async function runImport(user, { entries, lists }, onProgress = () => {})
     for (let i = 0; i < validItems.length; i += BATCH) {
       const chunk = validItems.slice(i, i + BATCH);
       tx(() => {
-        for (const found of chunk) {
+        for (const { found, position, note } of chunk) {
           try {
-            addItemSync(user, l, found.media, found.id);
+            addItemSync(user, l, found.media, found.id, { position, note });
             stats.listItems++;
           } catch {
             // Liste pleine ou titre illisible : on passe au suivant.

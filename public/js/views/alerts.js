@@ -1,6 +1,6 @@
 // Alertes (sorties, arrivées, saisons, conseils reçus) et retour sur les titres conseillés.
 import { api } from '../api.js';
-import { esc, timeAgo } from '../ui.js';
+import { esc, timeAgo, toastError } from '../ui.js';
 
 const feeling = (m) => {
   if (m?.rating === 2) return 'coup de cœur';
@@ -27,7 +27,11 @@ export async function render(el) {
     }
   </div>`;
   if (alerts.some((a) => !a.read)) {
-    await api.post('/alerts/read').catch(() => {});
-    window.dispatchEvent(new CustomEvent('mf:alerts', { detail: 0 }));
+    try {
+      await api.post('/alerts/read');
+      window.dispatchEvent(new CustomEvent('mf:alerts', { detail: 0 }));
+    } catch (err) {
+      toastError(err);
+    }
   }
 }
