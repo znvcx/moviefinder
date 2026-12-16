@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-16",
     "changes": [
+      "Un peu de ménage en coulisses.",
       "Pendant le tri des affiches connues, les raccourcis clavier ne donnent plus d'avis par erreur quand tu consultes une fiche ou que tu reviens en arrière.",
       "Les formulaires de réglages des moteurs IA et de la clé TMDB expliquent mieux ce qu'il faut saisir.",
       "Quand tu conseilles un titre à quelqu'un, le bouton d'envoi se bloque le temps de l'envoi pour éviter les doublons.",
