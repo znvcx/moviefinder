@@ -166,6 +166,9 @@ export async function render(el) {
     if (b) choose(b.dataset.choice);
   });
   const onKey = (e) => {
+    // Alt+← (retour), Ctrl+V… ne sont pas des avis ; une fiche ou une fenêtre ouverte par-dessus non plus.
+    if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+    if (document.body.classList.contains('sheet-open') || document.querySelector('dialog[open]')) return;
     if (e.target.closest?.('input, textarea, select')) return;
     if (e.key === ' ' && e.target.closest?.('button, a')) return;
     const c = Object.entries(CHOICES).find(([, v]) => v.keys.includes(e.key));
