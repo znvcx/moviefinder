@@ -28,7 +28,7 @@ export async function render(el) {
           ? `<p class="ok-line">Clé fournie par l'environnement du serveur (${esc(data.tmdb.hint)}).</p>`
           : `<form data-form="tmdb" class="stack">
         ${data.tmdb.configured ? `<p class="ok-line">Clé enregistrée (${esc(data.tmdb.hint)}). Saisis-en une autre pour la remplacer.</p>` : '<p class="warn-line">Aucune clé : les recherches ne peuvent pas fonctionner.</p>'}
-        <label class="field"><span>Clé API (v3) ou jeton de lecture (v4)</span><input name="key" type="password" autocomplete="off" spellcheck="false" required></label>
+        <label class="field"><span>Clé API (v3) ou jeton de lecture (v4)</span><input name="key" type="password" autocomplete="off" spellcheck="false" required><small>Les deux fonctionnent : colle celui que TMDB t'affiche.</small></label>
         <div class="form-actions"><button class="btn btn-lamp" type="submit">Vérifier et enregistrer</button><a class="link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer">Obtenir une clé TMDB</a></div>
       </form>`
       }

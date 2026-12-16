@@ -47,7 +47,7 @@ export async function mountEngines(box, { base, engines, onChange = () => {} }) 
       <label class="field"><span>Fournisseur</span><select name="provider">${Object.entries(P).map(([k, v]) => `<option value="${k}" ${k === provider ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
       <label class="field"><span>Modèle</span><input name="model" list="models" value="${esc(e?.model || P[provider].models[0] || '')}" required autocomplete="off"><datalist id="models"></datalist>
         <small>Un modèle rapide et peu cher suffit souvent : deux appels par recherche.</small></label>
-      <label class="field" data-base><span>Adresse du serveur</span><input name="baseUrl" type="url" value="${esc(e?.baseUrl || '')}" placeholder="https://mon-serveur.exemple/v1"></label>
+      <label class="field" data-base><span>Adresse du serveur</span><input name="baseUrl" type="url" value="${esc(e?.baseUrl || '')}" placeholder="https://mon-serveur.exemple/v1"><small>Saisis l'URL de l'API compatible OpenAI accessible depuis le serveur MovieFinder. Une adresse locale nécessite <code>ALLOW_PRIVATE_URLS=true</code> sur l'instance.</small></label>
       <label class="field"><span>Clé API</span><input name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${e ? `Inchangée (${esc(e.keyHint || '')})` : 'Colle ta clé ici'}">
         <small data-keyurl></small></label>
       <details><summary>Options</summary>
