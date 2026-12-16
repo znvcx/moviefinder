@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-16",
     "changes": [
+      "Un peu de ménage en coulisses pour mieux protéger tes limites personnelles.",
       "Les programmes de la soirée sont un peu plus fiables à diagnostiquer quand l'assistant a un souci.",
       "L'import d'une archive Letterboxd abîmée ou incomplète t'explique maintenant clairement ce qui ne va pas.",
       "Créer une liste depuis une fiche ne laisse plus de liste vide quand le titre n'a pas pu être ajouté.",

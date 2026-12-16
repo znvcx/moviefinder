@@ -1001,3 +1001,51 @@ test('unzip : borne la taille décompressée des archives importées', async () 
   const zip = Buffer.concat([local, comp, central, eocd]);
   await assert.rejects(() => unzip(zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength)), /taille maximale/i);
 });
+
+test('limites personnelles : nettoyage, lecture tolérante et fusion', async () => {
+  const { sanitizeLimits, userLimits, mergeLimits, hasLimits } = await import('../src/services/limits.js');
+  const l = sanitizeLimits({ keys: ['animals', 'animals', 'inconnue', '__proto__', 'toString', 'spiders'], words: ['  Clowns ', 'clowns', 'ab', 'x'.repeat(60)] });
+  assert.deepEqual(l.keys, ['animals', 'spiders']);
+  assert.deepEqual(l.words, ['clowns', 'x'.repeat(40)]);
+  const many = sanitizeLimits({ words: Array.from({ length: 30 }, (_, i) => `mot${i}`) });
+  assert.equal(many.words.length, 15);
+  assert.deepEqual(sanitizeLimits({ keys: 'animals', words: 'clown' }), { keys: [], words: [] });
+  assert.deepEqual(sanitizeLimits(null), { keys: [], words: [] });
+
+  assert.deepEqual(userLimits({ limits: '{pas du json' }), { keys: [], words: [] });
+  assert.deepEqual(userLimits({ limits: 'null' }), { keys: [], words: [] });
+  assert.deepEqual(userLimits({ limits: null }), { keys: [], words: [] });
+  assert.deepEqual(userLimits(undefined), { keys: [], words: [] });
+  assert.deepEqual(userLimits({ limits: '{"keys":["gore"],"words":["Zombie"]}' }), { keys: ['gore'], words: ['zombie'] });
+
+  assert.equal(hasLimits({ keys: [], words: [] }), false);
+  assert.equal(hasLimits(null), false);
+  assert.equal(hasLimits({ keys: ['gore'], words: [] }), true);
+  assert.deepEqual(mergeLimits([{ keys: ['gore', 'spiders'], words: ['a b'] }, { keys: ['gore'], words: ['a b', 'clown'] }]), { keys: ['gore', 'spiders'], words: ['a b', 'clown'] });
+  assert.deepEqual(mergeLimits([]), { keys: [], words: [] });
+});
+
+test('limites personnelles : repérage par mots-clés TMDB et consigne pour l’IA', async () => {
+  const { limitHits, limitsPrompt, LIMITS } = await import('../src/services/limits.js');
+  const none = { keys: [], words: [] };
+  assert.deepEqual(limitHits({ keywords: ['rape'] }, none), []);
+  assert.deepEqual(limitHits({ keywords: ['rape'] }, null), []);
+
+  // Mot entier seulement : « rape » ne doit pas toucher « grape », mais le pluriel et la ponctuation passent.
+  const sexual = { keys: ['sexual'], words: [] };
+  assert.deepEqual(limitHits({ keywords: ['grape harvest', 'drape'] }, sexual), []);
+  assert.deepEqual(limitHits({ keywords: ['Rape'] }, sexual), [LIMITS.sexual.label]);
+  const spiders = { keys: ['spiders'], words: [] };
+  assert.deepEqual(limitHits({ keywords: ['giant spiders'] }, spiders), [LIMITS.spiders.label]);
+  assert.deepEqual(limitHits({ keywords: ['spider-man'] }, spiders), [LIMITS.spiders.label]);
+
+  // Mots personnels : sans accents ni casse, et titre sans mots-clés = rien de repéré.
+  const perso = { keys: ['gore'], words: ['clown', 'zombie'] };
+  assert.deepEqual(limitHits({ keywords: ['Killer Clown', 'torture'] }, perso), [LIMITS.gore.label, 'clown']);
+  assert.deepEqual(limitHits({}, perso), []);
+  assert.deepEqual(limitHits(null, perso), []);
+
+  assert.equal(limitsPrompt(none), '');
+  const p = limitsPrompt({ keys: ['spiders'], words: ['un "clown"'] });
+  assert.equal(p, "Never suggest titles that involve any of: spider, tarantula, un 'clown'.");
+});
