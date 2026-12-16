@@ -256,7 +256,10 @@ router.post('/program', async (req, res) => {
       const found = await pool(asked, 4, async (it) => ({ card: await findTitle({ title: cleanText(it?.title, 120), year: Number(it?.year) || null, media: it?.media }, language), why: cleanText(it?.why, 240).replace(/\s*[—―]\s*/g, ', ') }));
       chosen = found.filter((f) => f && !(f instanceof Error) && f.card);
       name = cleanText(data.name, 60) || name;
-    } catch {}
+    } catch (err) {
+      // Sans détail (le message pourrait citer une clé) : seuls le type et le statut de l'erreur sont consignés.
+      console.error('[programme] erreur lors de la génération du programme avec IA :', err?.name || 'Error', err?.status || '');
+    }
   }
   const plain = !chosen.length;
   if (plain) chosen = await plainProgram(theme, media, req.user, context);
