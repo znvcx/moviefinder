@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-16",
     "changes": [
+      "Quand tu conseilles un titre à quelqu'un, le bouton d'envoi se bloque le temps de l'envoi pour éviter les doublons.",
       "Les fenêtres de partage, de listes et de bande-annonce sont mieux annoncées par les lecteurs d'écran."
     ]
   },

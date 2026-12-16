@@ -125,11 +125,14 @@ async function openReco(d) {
   $('form', dlg).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
+    const btn = f.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
       await api.post('/recos', { media: d.media, id: d.id, to: f.to.value, note: f.note.value });
       dlg.close();
       toast('Conseil envoyé.');
     } catch (err) {
+      btn.disabled = false;
       toastError(err);
     }
   });
