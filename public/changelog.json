@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-16",
+    "changes": [
+      "Les fenêtres de partage, de listes et de bande-annonce sont mieux annoncées par les lecteurs d'écran."
+    ]
+  },
+  {
     "version": "0.2.10",
     "date": "2026-12-16",
     "changes": [

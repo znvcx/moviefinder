@@ -148,6 +148,7 @@ export function openTrailer(key, title = '') {
   if (!/^[\w-]{6,20}$/.test(key || '')) return;
   const dlg = document.createElement('dialog');
   dlg.className = 'trailer';
+  dlg.setAttribute('aria-label', `Bande-annonce ${title}`.trim());
   dlg.innerHTML = `<div class="trailer-box">
       <iframe src="https://www.youtube-nocookie.com/embed/${key}?autoplay=1&rel=0&modestbranding=1" title="Bande-annonce ${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
     </div>
@@ -201,11 +202,15 @@ export function meter(score, label = '') {
 
 // ---------------------------------------------------------------- fenêtres (partage, listes)
 
+let modalCount = 0;
+
 /** Petite fenêtre modale ; se ferme par Échap, le bouton ou un clic à côté, et disparaît du DOM. */
 export function modal(title, body, { cls = '' } = {}) {
   const dlg = document.createElement('dialog');
   dlg.className = `pop ${cls}`;
-  dlg.innerHTML = `<div class="pop-box"><header class="pop-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></header><div class="pop-body">${body}</div></div>`;
+  const titleId = `pop-title-${++modalCount}`;
+  dlg.setAttribute('aria-labelledby', titleId);
+  dlg.innerHTML = `<div class="pop-box"><header class="pop-head"><h2 id="${titleId}">${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></header><div class="pop-body">${body}</div></div>`;
   document.body.append(dlg);
   const close = () => dlg.close();
   dlg.querySelector('[data-close]').addEventListener('click', close);
