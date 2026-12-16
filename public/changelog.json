@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-15",
+    "date": "2026-12-16",
     "changes": [
+      "L'import d'une archive Letterboxd abîmée ou incomplète t'explique maintenant clairement ce qui ne va pas.",
       "Créer une liste depuis une fiche ne laisse plus de liste vide quand le titre n'a pas pu être ajouté.",
       "Quand le service de films est momentanément indisponible, les pages s'affichent plus vite avec les dernières infos connues."
     ]

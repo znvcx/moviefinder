@@ -4,6 +4,7 @@
 const decoder = new TextDecoder();
 const MAX_ENTRY_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+const CORRUPT = 'Cette archive ZIP est incomplète ou corrompue.';
 
 async function inflate(bytes, maxBytes) {
   const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
@@ -11,7 +12,14 @@ async function inflate(bytes, maxBytes) {
   let total = 0;
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch {
+        // Flux deflate invalide ou tronqué : message clair plutôt que l'erreur brute du navigateur.
+        throw new Error(CORRUPT);
+      }
+      const { done, value } = chunk;
       if (done) break;
       total += value.byteLength;
       if (total > maxBytes) {
@@ -55,12 +63,15 @@ export async function unzip(buffer, keep = () => true) {
     const extraLen = dv.getUint16(off + 30, true);
     const commentLen = dv.getUint16(off + 32, true);
     const local = dv.getUint32(off + 42, true);
+    if (off + 46 + nameLen > buffer.byteLength) throw new Error(CORRUPT);
     const name = decoder.decode(new Uint8Array(buffer, off + 46, nameLen));
     off += 46 + nameLen + extraLen + commentLen;
     if (name.endsWith('/') || !keep(name)) continue;
+    if (local + 30 > buffer.byteLength) throw new Error(CORRUPT);
     const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
-    const data = new Uint8Array(buffer, start, size);
+    if (start + size > buffer.byteLength) throw new Error(CORRUPT);
     if (method !== 0 && method !== 8) continue;
+    const data = new Uint8Array(buffer, start, size);
     const remaining = MAX_TOTAL_BYTES - totalExtracted;
     const maxForEntry = Math.min(MAX_ENTRY_BYTES, remaining);
     if (method === 0 && data.byteLength > maxForEntry) throw new Error("L'archive ZIP dépasse la taille maximale autorisée.");
