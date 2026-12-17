@@ -290,6 +290,14 @@ test("administration : suspendre un compte coupe ses sessions", async () => {
   assert.equal(relog.status, 403);
 });
 
+test("import : le gros corps n'est pas lu avant la session et l'en-tête", async () => {
+  // JSON invalide de plus de 64 ko : s'il était lu, la réponse serait 400 (JSON invalide).
+  const body = '{' + 'x'.repeat(200_000);
+  const post = (headers) => fetch(`${base}/me/import`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+  assert.equal((await post({ 'x-moviefinder': '1' })).status, 401);
+  assert.equal((await post({})).status, 403);
+});
+
 test("en-têtes de sécurité", async () => {
   const r = await fetch(`http://127.0.0.1:${port}/`);
   const csp = r.headers.get('content-security-policy');

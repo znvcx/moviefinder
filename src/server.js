@@ -54,15 +54,20 @@ app.use((req, res, next) => {
 });
 
 const api = express.Router();
-// L'import d'un historique envoie des fichiers entiers : lui seul a droit à un corps plus gros.
+// L'import d'un historique envoie des fichiers entiers : lui seul a droit à un corps plus gros,
+// lu seulement une fois la session et l'en-tête vérifiés (plus bas).
 const jsonSmall = express.json({ limit: '64kb' });
 const jsonLarge = express.json({ limit: '12mb' });
-api.use((req, res, next) => (req.path === '/me/import' ? jsonLarge : jsonSmall)(req, res, next));
-api.use((req, res, next) => {
-  res.set('Cache-Control', 'no-store');
+const objectBody = (req, _res, next) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
   next();
+};
+api.use((req, res, next) => (req.path === '/me/import' ? next() : jsonSmall(req, res, next)));
+api.use((_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
 });
+api.use(objectBody);
 api.use(loadUser);
 api.use(requireHeader);
 
@@ -91,6 +96,7 @@ api.use('/auth', authRoutes);
 // Pages partagées : lisibles sans compte.
 api.use('/shared', sharedRoutes);
 api.use(requireAuth);
+api.use('/me/import', jsonLarge, objectBody);
 api.use('/search', searchRoutes);
 api.use('/me', meRoutes);
 api.use('/lists', listRoutes);
