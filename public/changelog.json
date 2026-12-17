@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-17",
+    "changes": [
+      "Ta liste à voir reste privée quand quelqu'un te choisit pour regarder à plusieurs."
+    ]
+  },
+  {
     "version": "0.2.11",
     "date": "2026-12-16",
     "changes": [

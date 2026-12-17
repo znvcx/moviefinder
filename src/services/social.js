@@ -21,11 +21,11 @@ export function resolveCompanions(user, ids, { strict = true } = {}) {
 
 /**
  * Profil et contraintes d'une séance à plusieurs : ce que quelqu'un a vu ou détesté est écarté,
- * l'âge le plus bas et toutes les limites s'appliquent.
+ * l'âge le plus bas et toutes les limites s'appliquent. La liste « à voir » des compagnons n'est pas lue.
  */
 export function groupContext(user, companions = []) {
   const profile = buildProfile(user.id, user.taste_note);
-  const others = companions.map((u) => buildProfile(u.id, u.taste_note));
+  const others = companions.map((u) => buildProfile(u.id, u.taste_note, { watchlist: false }));
   for (const p of others) {
     for (const r of p.seen) profile.seen.add(r);
     for (const r of p.disliked) profile.disliked.add(r);

@@ -1049,3 +1049,27 @@ test('limites personnelles : repérage par mots-clés TMDB et consigne pour l’
   const p = limitsPrompt({ keys: ['spiders'], words: ['un "clown"'] });
   assert.equal(p, "Never suggest titles that involve any of: spider, tarantula, un 'clown'.");
 });
+
+test("à plusieurs : la liste « à voir » d'un compagnon reste privée", async () => {
+  const { db } = await import('../src/db/index.js');
+  const { groupContext } = await import('../src/services/social.js');
+  const add = (uuid) => db.prepare("INSERT INTO users (uuid, email, name, password_hash, social) VALUES (?, ?, ?, 'x', 1)").run(uuid, `${uuid}@test.local`, uuid).lastInsertRowid;
+  const host = add('u-group-host');
+  const mate = add('u-group-mate');
+  try {
+    db.prepare("INSERT INTO titles (media, tmdb_id, data) VALUES ('movie', 999101, ?)").run(JSON.stringify({ title: 'Secret', genres: ['horror'] }));
+    db.prepare("INSERT INTO marks (user_id, media, tmdb_id, watchlist) VALUES (?, 'movie', 999101, 1)").run(mate);
+    db.prepare("INSERT INTO marks (user_id, media, tmdb_id, watchlist) VALUES (?, 'movie', 999101, 1)").run(host);
+    const user = (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    const { profile } = groupContext(user(host), [user(mate)]);
+    const [other] = profile.companions;
+    assert.equal(other.lists.watchlist.length, 0);
+    assert.equal(other.affinity.genres.size, 0);
+    assert.ok(other.marks.every((m) => !m.watchlist));
+    // Celle de la personne qui lance la séance compte toujours.
+    assert.equal(profile.lists.watchlist.length, 1);
+  } finally {
+    db.prepare('DELETE FROM users WHERE id IN (?, ?)').run(host, mate);
+    db.prepare("DELETE FROM titles WHERE media = 'movie' AND tmdb_id = 999101").run();
+  }
+});

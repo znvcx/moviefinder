@@ -27,8 +27,12 @@ function normalize(map) {
   return new Map([...map].map(([k, v]) => [k, v / max]));
 }
 
-export function buildProfile(userId, note = '') {
-  const marks = loadMarks(userId);
+/**
+ * watchlist : false pour le profil d'un compagnon. Sa liste « à voir » reste privée : elle ne sert
+ * ni de candidats ni d'affinités dans une séance lancée par quelqu'un d'autre.
+ */
+export function buildProfile(userId, note = '', { watchlist = true } = {}) {
+  const marks = loadMarks(userId).map((m) => (watchlist || !m.watchlist ? m : { ...m, watchlist: 0 }));
   const dims = { genres: new Map(), countries: new Map(), keywords: new Map(), people: new Map(), decades: new Map() };
   const excluded = new Set();
   const seen = new Set();
