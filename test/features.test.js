@@ -164,6 +164,26 @@ test('séries : suivi, reprise sur l’accueil, et plus proposée comme nouveaut
   assert.equal((await alice('GET', '/title/tv/93405')).data.mark.seen, true);
 });
 
+test('séries : retirer un suivi ne touche que le sien', async () => {
+  await alice('PUT', '/progress/93405', { state: 'watching', season: 1, episode: 2 });
+  await bob('PUT', '/progress/93405', { state: 'watching', season: 1, episode: 5 });
+  assert.deepEqual((await alice('DELETE', '/progress/93405')).data, { progress: null });
+  assert.ok(!(await alice('GET', '/progress')).data.items.some((i) => i.id === 93405));
+  assert.ok((await bob('GET', '/progress')).data.items.some((i) => i.id === 93405));
+  await bob('DELETE', '/progress/93405');
+  await alice('PUT', '/progress/93405', { state: 'done' });
+});
+
+test('ce soir : retirer un titre ne touche que le sien', async () => {
+  await alice('PUT', '/tonight/movie/129');
+  await bob('PUT', '/tonight/movie/129');
+  sql("UPDATE tonight SET created_at = datetime('now', '-1 day') WHERE tmdb_id = 129");
+  assert.deepEqual((await alice('DELETE', '/tonight/movie/129')).data, { tonight: false });
+  assert.ok(!(await alice('GET', '/tonight/pending')).data.items.some((i) => i.id === 129));
+  assert.ok((await bob('GET', '/tonight/pending')).data.items.some((i) => i.id === 129));
+  await bob('DELETE', '/tonight/movie/129');
+});
+
 test('après la séance : la question arrive plus tard et remplit le journal', async () => {
   await alice('PUT', '/tonight/movie/670');
   assert.equal((await alice('GET', '/tonight/pending')).data.items.length, 0);
