@@ -160,7 +160,9 @@ router.get('/subscriptions', async (req, res) => {
     req.user.id,
     req.user.id
   );
-  const details = (await pool(wanted, 8, (w) => getDetails(w.media, w.tmdb_id, { language, region }))).filter((d) => d && !(d instanceof Error));
+  const details = (await pool(wanted, 8, (w) => getDetails(w.media, w.tmdb_id, { language, region }))).filter(
+    (d) => d && !(d instanceof Error) && (!isLimited(req.user) || ageAllowed(d, req.user.max_age))
+  );
   const all = await watchProviders(region, language).catch(() => []);
   const by = new Map();
   for (const d of details) {

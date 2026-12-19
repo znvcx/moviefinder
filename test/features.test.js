@@ -346,4 +346,11 @@ test('contrôle parental abaissé : masque journal, alertes, match en cours et c
   // #53 : titres en attente (« Alors ? ») filtrés.
   const pending = (await bob('GET', '/tonight/pending')).data.items;
   assert.deepEqual(pending.map((i) => i.id), [129]);
+
+  // Abonnements : les titres « à voir » au-dessus de l'âge limite sont exclus.
+  await bob('PUT', '/marks/movie/290098', { watchlist: true });
+  await bob('PUT', '/marks/movie/129', { watchlist: true });
+  const subs = (await bob('GET', '/subscriptions')).data;
+  assert.equal(subs.wanted, 1);
+  assert.ok(![...subs.owned, ...subs.others].some((p) => p.items.some((i) => i.id === 290098)));
 });
