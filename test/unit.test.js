@@ -1078,3 +1078,51 @@ test("à plusieurs : la liste « à voir » d'un compagnon reste privée", async
     db.prepare("DELETE FROM titles WHERE media = 'movie' AND tmdb_id = 999101").run();
   }
 });
+
+test('client TMDB : cache périmé servi sur 502/503 (avec trêve), pas sur 404', async () => {
+  const { tmdb, TmdbError } = await import('../src/tmdb/client.js');
+  const { db } = await import('../src/db/index.js');
+  const { setTmdbKey } = await import('../src/services/settings.js');
+  const realFetch = globalThis.fetch;
+  const expired = Date.now() - 60_000;
+  setTmdbKey('cle-test-unit');
+  db.prepare('INSERT OR REPLACE INTO cache (key, value, expires_at) VALUES (?, ?, ?)').run('/movie/9001?', JSON.stringify({ id: 9001, ok: true }), expired);
+  db.prepare('INSERT OR REPLACE INTO cache (key, value, expires_at) VALUES (?, ?, ?)').run('/movie/9002?', JSON.stringify({ id: 9002, ok: true }), expired);
+  db.prepare('INSERT OR REPLACE INTO cache (key, value, expires_at) VALUES (?, ?, ?)').run('/movie/9003?', JSON.stringify({ id: 9003, ok: true }), expired);
+  db.prepare('INSERT OR REPLACE INTO cache (key, value, expires_at) VALUES (?, ?, ?)').run('/movie/9004?', JSON.stringify({ id: 9004, ok: true }), expired);
+  try {
+    let calls = 0;
+    globalThis.fetch = async (url) => {
+      calls++;
+      if (String(url).includes('/movie/9001')) return new Response('err', { status: 500 });
+      if (String(url).includes('/movie/9002')) return new Response('not found', { status: 404 });
+      return new Response('unauthorized', { status: 401 });
+    };
+    assert.deepEqual(await tmdb('/movie/9001'), { id: 9001, ok: true });
+    assert.equal(calls, 1);
+    // Deuxième appel pendant la trêve : servi depuis le cache sans rappeler fetch.
+    assert.deepEqual(await tmdb('/movie/9001'), { id: 9001, ok: true });
+    assert.equal(calls, 1);
+    await assert.rejects(() => tmdb('/movie/9002'), (err) => err instanceof TmdbError && err.status === 404);
+    assert.deepEqual(await tmdb('/movie/9003'), { id: 9003, ok: true });
+    setTmdbKey(null);
+    assert.deepEqual(await tmdb('/movie/9004'), { id: 9004, ok: true });
+  } finally {
+    globalThis.fetch = realFetch;
+    setTmdbKey(null);
+    db.prepare("DELETE FROM cache WHERE key IN ('/movie/9001?', '/movie/9002?', '/movie/9003?', '/movie/9004?')").run();
+  }
+});
+
+test('normalisation TMDB : pays de production si origin_country vide et déduplication des recommandations', () => {
+  const c = card({ id: 50, title: 'Film FR', origin_country: [], production_countries: [{ iso_3166_1: 'FR' }] }, 'movie');
+  assert.deepEqual(c.countries, ['FR']);
+
+  const full = details({
+    id: 50,
+    title: 'Film FR',
+    recommendations: { results: [{ id: 10, media_type: 'movie', title: 'R1', poster_path: '/a.jpg' }] },
+    similar: { results: [{ id: 10, media_type: 'tv', name: 'R2', poster_path: '/b.jpg' }, { id: 10, media_type: 'movie', title: 'R1 dup', poster_path: '/a.jpg' }] },
+  }, 'movie');
+  assert.deepEqual(full.recommendations.map((r) => `${r.media}:${r.id}`), ['movie:10', 'tv:10']);
+});

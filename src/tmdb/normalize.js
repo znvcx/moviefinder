@@ -19,7 +19,7 @@ export function card(r, mediaHint) {
     backdrop: r.backdrop_path || null,
     genres: genreKeys(media, r.genre_ids || (r.genres || []).map((g) => g.id)),
     lang: r.original_language || null,
-    countries: r.origin_country || (r.production_countries || []).map((c) => c.iso_3166_1) || [],
+    countries: r.origin_country?.length ? r.origin_country : (r.production_countries || []).map((c) => c.iso_3166_1),
     vote: Math.round((r.vote_average || 0) * 10) / 10,
     votes: r.vote_count || 0,
     popularity: Math.round(r.popularity || 0),
@@ -114,7 +114,7 @@ export function details(d, media, { region = 'FR', language = 'fr-FR' } = {}) {
     homepage: /^https?:\/\//.test(d.homepage || '') ? d.homepage : null,
     recommendations: recs
       .map((r) => card(r, media))
-      .filter((c) => c.poster && !seen.has(c.id) && seen.add(c.id))
+      .filter((c) => c.poster && !seen.has(`${c.media}:${c.id}`) && seen.add(`${c.media}:${c.id}`))
       .slice(0, 18),
   };
 }

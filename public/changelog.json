@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-19",
     "changes": [
+      "Les échanges avec la base de films sont plus fiables et les recommandations affichées sur les fiches évitent certains oublis ou pays manquants.",
       "Les critères de plateformes affichés sous ta recherche restent propres, sans « ou » orphelin."
     ]
   },

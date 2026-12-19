@@ -12,16 +12,16 @@ const pending = new Map();
 const truces = new Map();
 
 async function slot() {
-  if (inflight < MAX_INFLIGHT) {
+  if (inflight < MAX_INFLIGHT && !queue.length) {
     inflight++;
     return;
   }
   await new Promise((resolve) => queue.push(resolve));
-  inflight++;
 }
 function release() {
-  inflight--;
-  queue.shift()?.();
+  const next = queue.shift();
+  if (next) next();
+  else inflight--;
 }
 
 export class TmdbError extends HttpError {}
@@ -54,6 +54,7 @@ async function fetchJson(path, params, key = tmdbKey()) {
     }
     release();
     if (res.status === 429) {
+      res.body?.cancel?.().catch(() => {});
       if (attempt < 2) {
         const wait = Math.max(1, Math.min(5, Number(res.headers.get('retry-after')) || 1));
         await new Promise((r) => setTimeout(r, wait * 1000));
@@ -61,6 +62,7 @@ async function fetchJson(path, params, key = tmdbKey()) {
       }
       throw new TmdbError(502, 'TMDB est saturé, réessaie dans un instant.');
     }
+    if (!res.ok) res.body?.cancel?.().catch(() => {});
     if (res.status === 401) throw new TmdbError(503, 'TMDB refuse la clé configurée : un administrateur doit la vérifier.');
     if (res.status === 404) throw new TmdbError(404, 'Ce titre est introuvable sur TMDB.');
     if (!res.ok) throw new TmdbError(502, `TMDB a répondu ${res.status}.`);
