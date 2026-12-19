@@ -304,3 +304,46 @@ test('avec une IA : avis, programme vérifié sur TMDB, et les goûts de l’aut
   assert.match(sent, /viewer 2[\s\S]*Mulholland/);
   assert.ok(!sent.includes('Bob'));
 });
+
+test('contrôle parental abaissé : masque journal, alertes, match en cours et ce soir', async () => {
+  // Bob enregistre un titre 16+ (670 Old Boy) et un titre tout public (129 Chihiro) avant la limite d'âge.
+  await bob('PUT', '/marks/movie/670', { rating: 2 });
+  await bob('POST', '/journal', { media: 'movie', id: 670, date: '2026-01-10' });
+  await bob('POST', '/journal', { media: 'movie', id: 129, date: '2026-01-11' });
+  await bob('PUT', '/tonight/movie/670');
+  await bob('PUT', '/tonight/movie/129');
+  sql("UPDATE tonight SET created_at = datetime('now', '-1 day')");
+  await alice('POST', '/recos', { media: 'movie', id: 670, to: bobId, note: 'Un classique' });
+  const matchRes = await alice('POST', '/match', { companions: [bobId] });
+  const matchId = matchRes.data.id;
+  // Injecte aussi 670 et 129 dans le match si non présents, pour garantir les deux cas.
+  sql(`UPDATE matches SET items = ? WHERE uuid = ?`, JSON.stringify([
+    { media: 'movie', id: 670, ref: 'm670', title: 'Old Boy', poster: null, year: 2003, genres: [] },
+    { media: 'movie', id: 129, ref: 'm129', title: 'Le Voyage de Chihiro', poster: null, year: 2001, genres: [] },
+  ]), matchId);
+
+  // L'administrateur abaisse la limite d'âge de Bob à 10 ans.
+  assert.equal((await alice('PATCH', `/admin/users/${bobId}`, { maxAge: 10 })).status, 200);
+
+  // #50 : journal et bilan filtrés.
+  const j = (await bob('GET', '/journal?year=2026')).data;
+  assert.ok(!j.entries.some((e) => e.tmdbId === 670));
+  assert.ok(j.entries.some((e) => e.tmdbId === 129));
+  assert.ok(!j.recap.favorites.some((f) => f.id === 670));
+  assert.equal(j.recap.movies, 1);
+
+  // #51 : alertes déjà reçues masquées et décompte non lu cohérent.
+  const al = (await bob('GET', '/alerts')).data;
+  assert.ok(!al.alerts.some((a) => a.link === '#/t/movie/670'));
+  assert.equal(al.unread, al.alerts.filter((a) => !a.read).length);
+
+  // #52 : cartes du match filtrées et vote sur titre interdit refusé.
+  const m = (await bob('GET', `/match/${matchId}`)).data;
+  assert.deepEqual(m.items.map((i) => i.ref), ['m129']);
+  assert.equal((await bob('POST', `/match/${matchId}/vote`, { ref: 'm670', yes: true })).status, 403);
+  assert.equal((await bob('POST', `/match/${matchId}/vote`, { ref: 'm129', yes: true })).status, 200);
+
+  // #53 : titres en attente (« Alors ? ») filtrés.
+  const pending = (await bob('GET', '/tonight/pending')).data.items;
+  assert.deepEqual(pending.map((i) => i.id), [129]);
+});

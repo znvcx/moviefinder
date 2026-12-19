@@ -3,6 +3,7 @@
 import { q, now, tx } from '../db/index.js';
 import { jsonParse, pool } from '../lib/util.js';
 import { getDetails } from '../tmdb/api.js';
+import { ageAllowed } from '../tmdb/certs.js';
 import { userProviders } from '../routes/auth.js';
 import { userCtx } from './marks.js';
 
@@ -43,7 +44,7 @@ export async function refreshAlerts(user) {
   }
   tx(() => {
     details.forEach((d, i) => {
-      if (!d || d instanceof Error) return;
+      if (!d || d instanceof Error || !ageAllowed(d, user.max_age)) return;
       const { media, tmdb_id: id } = followed[i];
       const state = {
         on: (d.streamIds || []).filter((x) => mine.has(x)),

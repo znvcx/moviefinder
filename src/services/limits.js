@@ -1,6 +1,6 @@
 // Ce que la personne ne veut pas qu'on lui propose. Repéré d'après les mots-clés TMDB (en anglais) :
 // c'est une aide, pas une garantie, car toutes les fiches ne sont pas renseignées.
-import { jsonParse, cleanText, norm } from '../lib/util.js';
+import { jsonParse, cleanText, promptText, norm } from '../lib/util.js';
 
 export const LIMITS = {
   animals: { label: 'Animaux maltraités ou qui meurent', words: ['animal abuse', 'animal cruelty', 'animal death', 'death of pet', 'death of dog', 'dog dies', 'animal killing'] },
@@ -29,7 +29,7 @@ export const hasLimits = (l) => !!(l && (l.keys.length || l.words.length));
 /** Réunion des limites de plusieurs personnes (on regarde ensemble). */
 export const mergeLimits = (list) => ({
   keys: [...new Set(list.flatMap((l) => l.keys))],
-  words: [...new Set(list.flatMap((l) => l.words))],
+  words: [...new Set(list.flatMap((l) => l.words))].slice(0, 30),
 });
 
 const found = (keywords, word) => {
@@ -48,6 +48,7 @@ export function limitHits(d, limits) {
 /** Consigne pour l'IA (en anglais, comme le reste des consignes). */
 export function limitsPrompt(limits) {
   if (!hasLimits(limits)) return '';
-  const words = [...limits.keys.flatMap((k) => LIMITS[k].words.slice(0, 3)), ...limits.words.map((w) => cleanText(w, 40).replace(/"/g, "'"))];
-  return `Never suggest titles that involve any of: ${words.join(', ')}.`;
+  const words = [...limits.keys.flatMap((k) => LIMITS[k].words.slice(0, 3)), ...limits.words.map((w) => promptText(w, 40).replace(/"/g, "'"))].filter(Boolean);
+  if (!words.length) return '';
+  return `Never suggest titles that involve any of: """${words.join(', ')}""".`;
 }

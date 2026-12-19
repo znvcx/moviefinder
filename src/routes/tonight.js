@@ -13,6 +13,7 @@ import { addJournal } from '../services/journal.js';
 import { suggest, suggestionItem } from '../services/suggest.js';
 import { resolveCompanions, groupContext } from '../services/social.js';
 import { limitHits, limitsPrompt } from '../services/limits.js';
+import { filterForAge, isLimited } from '../services/parental.js';
 import { notify } from '../services/alerts.js';
 import { buildProfile, profileText, tasteScore } from '../reco/taste.js';
 import { basicPitch, preScore, rejectReason } from '../reco/rank.js';
@@ -50,17 +51,18 @@ function ownMatch(user, id) {
   return m;
 }
 
-function matchPayload(m, user) {
-  const items = jsonParse(m.items, []);
+async function matchPayload(m, user) {
+  const items = await filterForAge(jsonParse(m.items, []), user);
+  const allowed = new Set(items.map((i) => i.ref));
   const people = q.all('SELECT u.id, u.name FROM match_members x JOIN users u ON u.id = x.user_id WHERE x.match_id = ?', m.id);
   const votes = q.all('SELECT user_id, ref, yes FROM match_votes WHERE match_id = ?', m.id);
   const yes = new Map();
-  for (const v of votes) if (v.yes) yes.set(v.ref, (yes.get(v.ref) || 0) + 1);
+  for (const v of votes) if (v.yes && allowed.has(v.ref)) yes.set(v.ref, (yes.get(v.ref) || 0) + 1);
   return {
     id: m.uuid,
     createdAt: m.created_at,
     items,
-    mine: Object.fromEntries(votes.filter((v) => v.user_id === user.id).map((v) => [v.ref, !!v.yes])),
+    mine: Object.fromEntries(votes.filter((v) => v.user_id === user.id && allowed.has(v.ref)).map((v) => [v.ref, !!v.yes])),
     members: people.map((p) => ({ name: p.name, you: p.id === user.id, done: votes.filter((v) => v.user_id === p.id).length })),
     matches: people.length > 1 ? items.filter((i) => yes.get(i.ref) === people.length) : [],
   };
@@ -93,14 +95,19 @@ router.get('/match', (req, res) => {
   res.json({ matches: rows.map((r) => ({ id: r.uuid, host: r.host, createdAt: r.created_at })) });
 });
 
-router.get('/match/:id', (req, res) => res.json(matchPayload(ownMatch(req.user, req.params.id), req.user)));
+router.get('/match/:id', async (req, res) => res.json(await matchPayload(ownMatch(req.user, req.params.id), req.user)));
 
-router.post('/match/:id/vote', (req, res) => {
+router.post('/match/:id/vote', async (req, res) => {
   const m = ownMatch(req.user, req.params.id);
   const ref = String(req.body.ref || '');
-  if (!jsonParse(m.items, []).some((i) => i.ref === ref)) throw new HttpError(400, 'Titre inconnu pour ce match.');
+  const item = jsonParse(m.items, []).find((i) => i.ref === ref);
+  if (!item) throw new HttpError(400, 'Titre inconnu pour ce match.');
+  if (isLimited(req.user)) {
+    const d = await getDetails(item.media, item.id, userCtx(req.user));
+    if (!d || !ageAllowed(d, req.user.max_age)) throw new HttpError(403, "Ce titre n'est pas accessible avec ce compte (contrôle parental).");
+  }
   q.run('INSERT INTO match_votes (match_id, user_id, ref, yes) VALUES (?, ?, ?, ?) ON CONFLICT (match_id, user_id, ref) DO UPDATE SET yes = excluded.yes', m.id, req.user.id, ref, req.body.yes === true);
-  res.json(matchPayload(m, req.user));
+  res.json(await matchPayload(m, req.user));
 });
 
 // ---------------------------------------------------------------- « je le regarde ce soir », puis « alors ? »
@@ -119,7 +126,7 @@ router.delete('/tonight/:media/:id', (req, res) => {
 });
 
 /** La question se pose à partir de six heures après, et s'oublie au bout de deux semaines. */
-router.get('/tonight/pending', (req, res) => {
+router.get('/tonight/pending', async (req, res) => {
   q.run('DELETE FROM tonight WHERE user_id = ? AND created_at < ?', req.user.id, now(-14 * 86_400_000));
   const rows = q.all(
     `SELECT n.media, n.tmdb_id, n.created_at, t.data FROM tonight n JOIN titles t ON t.media = n.media AND t.tmdb_id = n.tmdb_id
@@ -127,12 +134,14 @@ router.get('/tonight/pending', (req, res) => {
     req.user.id,
     now(-6 * 3600_000)
   );
-  res.json({
-    items: rows.map((r) => {
+  const items = await filterForAge(
+    rows.map((r) => {
       const t = jsonParse(r.data, {});
       return { media: r.media, id: r.tmdb_id, date: r.created_at.slice(0, 10), title: t.title, poster: t.poster };
     }),
-  });
+    req.user
+  );
+  res.json({ items });
 });
 
 const ANSWERS = { love: 2, like: 1, dislike: -1, seen: null };

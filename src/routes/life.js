@@ -12,7 +12,7 @@ import { setProgress, clearProgress, progressList } from '../services/progress.j
 import { addJournal, watchDate } from '../services/journal.js';
 import { refreshAlerts, listAlerts, unreadCount, notify } from '../services/alerts.js';
 import { members, resolveCompanions } from '../services/social.js';
-import { filterForAge } from '../services/parental.js';
+import { filterForAge, isLimited } from '../services/parental.js';
 import { userProviders } from './auth.js';
 import { parseMedia, parseId } from './catalog.js';
 
@@ -66,10 +66,13 @@ function recap(userId, rows) {
   };
 }
 
-router.get('/journal', (req, res) => {
+router.get('/journal', async (req, res) => {
   const years = q.all('SELECT DISTINCT substr(watched_on, 1, 4) AS y FROM journal WHERE user_id = ? ORDER BY y DESC', req.user.id).map((r) => r.y);
   const year = years.includes(String(req.query.year)) ? String(req.query.year) : years[0] || new Date().toISOString().slice(0, 4);
-  const rows = journalRows(req.user.id, year);
+  const rawRows = journalRows(req.user.id, year);
+  const rows = isLimited(req.user)
+    ? (await filterForAge(rawRows.map((r) => ({ media: r.media, id: r.tmdb_id, r })), req.user)).map((x) => x.r)
+    : rawRows;
   res.json({
     year,
     years,
@@ -95,7 +98,17 @@ router.delete('/journal/:id', (req, res) => {
 
 router.get('/alerts', async (req, res) => {
   await refreshAlerts(req.user).catch((err) => console.error('[alertes]', err.message));
-  res.json({ alerts: listAlerts(req.user.id), unread: unreadCount(req.user.id) });
+  let alerts = listAlerts(req.user.id);
+  if (isLimited(req.user)) {
+    const parsed = alerts.map((a) => {
+      const m = /^#\/t\/(movie|tv)\/(\d+)$/.exec(a.link || '');
+      return m ? { a, media: m[1], id: Number(m[2]) } : { a, media: 'person', id: 0 };
+    });
+    const allowed = new Set((await filterForAge(parsed, req.user)).map((x) => x.a.id));
+    alerts = alerts.filter((a) => allowed.has(a.id));
+  }
+  const unread = isLimited(req.user) ? alerts.filter((a) => !a.read).length : unreadCount(req.user.id);
+  res.json({ alerts, unread });
 });
 router.post('/alerts/read', (req, res) => {
   q.run("UPDATE alerts SET read_at = datetime('now') WHERE user_id = ? AND read_at IS NULL", req.user.id);
