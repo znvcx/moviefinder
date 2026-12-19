@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.2.12",
     "date": "2026-12-19",
     "changes": [
       "Dans les réglages des moteurs IA, tu choisis maintenant ton modèle dans une liste, avec son prix affiché.",
