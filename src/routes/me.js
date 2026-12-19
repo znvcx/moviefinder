@@ -5,7 +5,7 @@ import { hashPassword, verifyPassword } from '../lib/crypto.js';
 import { destroySession, revokeOtherSessions, rateLimit, createSession, currentSessionHash } from '../lib/auth.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
 import { getSetting } from '../services/settings.js';
-import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine } from '../services/engines.js';
+import { availableModels, listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine } from '../services/engines.js';
 import { PROVIDERS } from '../llm/index.js';
 import { mePayload, validRegion, validLanguage } from './auth.js';
 import { readFiles, runImport, MAX_ENTRIES } from '../services/import.js';
@@ -262,6 +262,10 @@ router.get('/providers', (_req, res) => res.json({ providers: PROVIDERS }));
 router.get('/engines', requireUserKeys, (req, res) => res.json({ engines: listEngines(req.user.id).map(publicEngine) }));
 router.post('/engines', requireUserKeys, async (req, res) => res.status(201).json(await addEngine(req.user.id, req.body)));
 router.patch('/engines/:id', requireUserKeys, async (req, res) => res.json(await updateEngine(req.user.id, req.params.id, req.body)));
+router.post('/engines/models', requireUserKeys, async (req, res) => {
+  rateLimit(`engine-models:${req.user.id}`, 60);
+  res.json({ models: await availableModels(req.user.id, req.body) });
+});
 router.post('/engines/:id/default', requireUserKeys, (req, res) => {
   setDefault(req.user.id, req.params.id);
   res.json({ ok: true });

@@ -14,7 +14,7 @@ export const PROVIDERS = {
   openai: { label: 'OpenAI', models: ['gpt-5-mini', 'gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol'], keyUrl: 'https://platform.openai.com/api-keys' },
   gemini: { label: 'Google Gemini', models: ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.1-pro-preview'], keyUrl: 'https://aistudio.google.com/apikey' },
   mistral: { label: 'Mistral AI', models: ['mistral-medium-latest', 'mistral-small-latest', 'mistral-large-latest'], baseUrl: 'https://api.mistral.ai/v1', keyUrl: 'https://console.mistral.ai/api-keys' },
-  openrouter: { label: 'OpenRouter', models: ['anthropic/claude-sonnet-5-5', 'openai/gpt-5-mini', 'google/gemini-3.6-flash'], baseUrl: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys' },
+  openrouter: { label: 'OpenRouter', models: ['anthropic/claude-sonnet-5.5', 'openai/gpt-5-mini', 'google/gemini-3.6-flash'], baseUrl: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys' },
   groq: { label: 'Groq', models: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b'], baseUrl: 'https://api.groq.com/openai/v1', keyUrl: 'https://console.groq.com/keys' },
   deepseek: { label: 'DeepSeek', models: ['deepseek-chat'], baseUrl: 'https://api.deepseek.com/v1', keyUrl: 'https://platform.deepseek.com/api_keys' },
   xai: { label: 'xAI (Grok)', models: ['grok-4-fast', 'grok-4'], baseUrl: 'https://api.x.ai/v1', keyUrl: 'https://console.x.ai' },

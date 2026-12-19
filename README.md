@@ -95,6 +95,7 @@ Un faux TMDB avec une vingtaine de titres d'exemple et des affiches générées.
 | `SECURE_COOKIES` | `true` en HTTPS. |
 | `ALLOW_REGISTRATION` | Valeur de départ des inscriptions (modifiable ensuite dans l'administration). |
 | `ALLOW_PRIVATE_URLS` | `true` pour autoriser un moteur IA sur le réseau local (Ollama). |
+| `PRICES_URL` | Catalogue public des tarifs, relu une fois par jour quand un moteur IA est branché. Aucune clé n'y est envoyée. Vide : jamais appelé. Par défaut, celui d'OpenRouter. |
 | `SSO_HEADER` | En-tête qui porte l'identifiant de la personne connectée au portail (YunoHost : `ynh_user`). Vide : pas de connexion par portail. |
 | `SSO_EMAIL_HEADER`, `SSO_NAME_HEADER` | En-têtes de l'adresse et du nom (YunoHost : `ynh_user_email`, `ynh_user_fullname`). |
 | `SSO_ADMINS` | Identifiants du portail qui deviennent administrateurs à leur première visite (séparés par des virgules). |

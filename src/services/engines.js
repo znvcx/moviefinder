@@ -4,14 +4,18 @@ import { encrypt, tryDecrypt, engineKeyContext, keyHint } from '../lib/crypto.js
 import { HttpError, cleanText } from '../lib/util.js';
 import { assertPublicUrl } from '../lib/net.js';
 import { PROVIDERS, completeJSON, LLMError, providerName } from '../llm/index.js';
-import { priceFor, knownPrice, costOf } from '../llm/pricing.js';
+import { listModels } from '../llm/models.js';
+import { priceFor, costOf, refreshPrices } from '../llm/pricing.js';
 import { getSetting } from './settings.js';
 
 const ownerClause = (userId) => (userId == null ? ['user_id IS NULL', []] : ['user_id = ?', [userId]]);
 
 export function listEngines(userId) {
   const [w, p] = ownerClause(userId);
-  return q.all(`SELECT * FROM ai_engines WHERE ${w} ORDER BY is_default DESC, id`, ...p);
+  const rows = q.all(`SELECT * FROM ai_engines WHERE ${w} ORDER BY is_default DESC, id`, ...p);
+  // En arrière-plan : un moteur utilisé garde un tarif à jour, une instance sans IA n'appelle personne.
+  if (rows.length) refreshPrices();
+  return rows;
 }
 
 export function publicEngine(row) {
@@ -29,7 +33,6 @@ export function publicEngine(row) {
     lastError: row.last_error,
     lastErrorAt: row.last_error_at,
     price: priceFor(row),
-    knownPrice: knownPrice(row.provider, row.model),
   };
 }
 
@@ -42,6 +45,29 @@ function findOwned(userId, engineUuid) {
   const row = q.one(`SELECT * FROM ai_engines WHERE uuid = ? AND ${w}`, String(engineUuid), ...p);
   if (!row) throw new HttpError(404, 'Moteur introuvable.');
   return row;
+}
+
+/**
+ * Modèles disponibles pour une clé en cours de saisie, ou pour celle d'un moteur déjà enregistré.
+ * La clé enregistrée ne part que vers l'adresse pour laquelle elle a été donnée.
+ */
+export async function availableModels(userId, body) {
+  const provider = String(body.provider ?? '');
+  if (!PROVIDERS[provider]) throw new HttpError(400, 'Choisis un fournisseur dans la liste.');
+  const custom = provider === 'openai_compatible';
+  const baseUrl = custom ? cleanText(body.baseUrl, 300) : null;
+  if (custom && !baseUrl) throw new HttpError(400, "Indique d'abord l'adresse du serveur.");
+  let apiKey = cleanText(body.apiKey, 400);
+  if (!apiKey && body.engine) {
+    const row = findOwned(userId, body.engine);
+    if (row.provider === provider && (!custom || row.base_url === baseUrl)) apiKey = tryDecrypt(row.api_key_enc, engineKeyContext(row.uuid)) || '';
+  }
+  if (!apiKey && !custom && provider !== 'openrouter') throw new HttpError(400, "Colle d'abord la clé API du fournisseur.");
+  try {
+    return await listModels({ provider, apiKey, baseUrl });
+  } catch (err) {
+    throw err instanceof LLMError ? new HttpError(400, err.message) : err;
+  }
 }
 
 async function validate(body, existing) {

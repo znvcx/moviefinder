@@ -40,6 +40,8 @@ Le profil de goût (`taste.js`) agrège les avis en affinités normalisées par 
 
 `services/engines.js` choisit la chaîne de moteurs : ceux de la personne (si l'instance l'autorise), sinon ceux de l'instance tant que le quota du jour et le budget du mois le permettent. `callChain` essaie le moteur par défaut puis les suivants. Chaque appel est compté (jetons, coût estimé d'après `llm/pricing.js`).
 
+`llm/models.js` demande au fournisseur les modèles qu'une clé permet d'utiliser. `llm/pricing.js` lit leurs tarifs dans le catalogue public d'OpenRouter (une fois par jour, gardé dans `DATA_DIR/prices.json`), avec une grille intégrée en secours ; un tarif saisi à la main passe devant.
+
 ## Interface (`public/`)
 
 - `js/app.js` : routage par ancre, coque, recherche rapide. Une fiche (`#/t/movie/123`) s'ouvre en panneau au-dessus de la vue en cours, qui reste en place.

@@ -14,7 +14,7 @@
     "mock": "node --disable-warning=ExperimentalWarning scripts/mock.mjs",
     "make-admin": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/make-admin.mjs",
     "reset-link": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/reset-link.mjs",
-    "test": "node --test --disable-warning=ExperimentalWarning \"test/**/*.test.js\""
+    "test": "node --test --import ./test/setup.mjs --disable-warning=ExperimentalWarning \"test/**/*.test.js\""
   },
   "dependencies": {
     "@fontsource-variable/big-shoulders-display": "^5.3.1",

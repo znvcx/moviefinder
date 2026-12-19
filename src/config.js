@@ -39,6 +39,8 @@ export const config = {
   // Valeur de départ : l'administration de l'application peut ensuite ouvrir ou fermer les inscriptions.
   allowRegistration: bool(process.env.ALLOW_REGISTRATION, true),
   allowPrivateUrls: bool(process.env.ALLOW_PRIVATE_URLS, false),
+  // Catalogue public d'où viennent les tarifs des modèles (vide : jamais appelé, la grille intégrée sert seule).
+  pricesUrl: process.env.PRICES_URL ?? 'https://openrouter.ai/api/v1/models',
   // Code à saisir pour devenir administrateur en créant le premier compte (généré par le paquet YunoHost).
   setupCode: process.env.SETUP_CODE || '',
   // Chemin public de l'application derrière le proxy (ex. /moviefinder). Sert à limiter le cookie de session.

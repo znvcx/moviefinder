@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-17",
+    "date": "2026-12-19",
     "changes": [
+      "Dans les réglages des moteurs IA, tu choisis maintenant ton modèle dans une liste, avec son prix affiché.",
       "Un peu de ménage en coulisses.",
       "Petit renforcement de la sécurité côté serveur.",
       "Ta liste à voir reste privée quand quelqu'un te choisit pour regarder à plusieurs."

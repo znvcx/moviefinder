@@ -7,7 +7,7 @@ import { HttpError, cleanText, clamp } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { verifyPassword } from '../lib/crypto.js';
 import { allSettings, setSetting, setTmdbKey, tmdbStatus } from '../services/settings.js';
-import { listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, instanceSpendThisMonth } from '../services/engines.js';
+import { availableModels, listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, instanceSpendThisMonth } from '../services/engines.js';
 import { testKey } from '../tmdb/client.js';
 import { config } from '../config.js';
 import { validRegion, validLanguage, createResetToken } from './auth.js';
@@ -80,6 +80,10 @@ router.delete('/tmdb', (_req, res) => {
 
 router.post('/engines', async (req, res) => res.status(201).json(await addEngine(null, req.body)));
 router.patch('/engines/:id', async (req, res) => res.json(await updateEngine(null, req.params.id, req.body)));
+router.post('/engines/models', async (req, res) => {
+  rateLimit(`engine-models:${req.user.id}`, 60);
+  res.json({ models: await availableModels(null, req.body) });
+});
 router.post('/engines/:id/default', (req, res) => {
   setDefault(null, req.params.id);
   res.json({ ok: true });

@@ -1099,3 +1099,10 @@ dialog.pop::backdrop { background: rgba(4, 3, 6, 0.7); backdrop-filter: blur(3px
   .mobile-nav { display: flex; }
   body:has(.mobile-nav) .foot { padding-bottom: 5.5rem; }
 }
+
+/* Choix du modèle d'un moteur IA */
+.model-field > label { font-size: var(--t-sm); }
+.model-field .link { justify-self: start; }
+.model-price { display: grid; gap: 0.15rem; margin: 0; font-size: var(--t-sm); }
+.model-price:empty, .model-field small:empty { display: none; }
+.model-field select:disabled { color: var(--mist); }
