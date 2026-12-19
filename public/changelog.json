@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-19",
+    "changes": [
+      "Les critères de plateformes affichés sous ta recherche restent propres, sans « ou » orphelin."
+    ]
+  },
+  {
     "version": "0.2.12",
     "date": "2026-12-19",
     "changes": [

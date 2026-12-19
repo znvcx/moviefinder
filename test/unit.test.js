@@ -38,6 +38,8 @@ test('analyse sans IA : genres, pays, époque, exclusions, « comme X »', () =>
   assert.deepEqual(c.countries, ['KR']);
   assert.ok(c.yearFrom >= new Date().getFullYear() - 5);
   assert.ok(intentChips(c).some((x) => x.label === 'Corée du Sud'));
+  const d = sanitizeIntent({ providers: [{ id: 8, name: 'Netflix' }, { id: 1796, name: '' }] });
+  assert.deepEqual(intentChips(d).find((x) => x.kind === 'provider'), { kind: 'provider', label: 'Sur Netflix' });
 });
 
 test('affinage sans IA : les nouveaux critères remplacent les précédents', () => {

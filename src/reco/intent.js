@@ -281,7 +281,10 @@ export function intentChips(intent) {
   for (const p of intent.people) chips.push({ kind: 'person', label: p.name });
   for (const s of intent.similarTo) chips.push({ kind: 'similar', label: `Comme ${s.title}` });
   if (intent.onMyServices) chips.push({ kind: 'provider', label: 'Sur tes plateformes' });
-  else if (intent.providers?.length) chips.push({ kind: 'provider', label: `Sur ${intent.providers.map((p) => p.name).join(' ou ')}` });
+  else if (intent.providers?.length) {
+    const names = intent.providers.map((p) => p.name).filter(Boolean);
+    if (names.length) chips.push({ kind: 'provider', label: `Sur ${names.join(' ou ')}` });
+  }
   for (const k of intent.keywords.slice(0, 4)) chips.push({ kind: 'keyword', label: k });
   return chips;
 }
