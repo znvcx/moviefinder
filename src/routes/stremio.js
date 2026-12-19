@@ -135,8 +135,7 @@ async function metasOf(items, type, user) {
 const storedItems = (rows) => rows.map((r) => ({ ...jsonParse(r.data, {}), media: r.media, id: r.tmdb_id }));
 
 const home = (user) => remember(`${user.id}|home`, 20 * MINUTE, () => homeData(user, { withHero: false }));
-// Les rangées de l'accueil sont déjà passées par le contrôle parental (ageChecked).
-const homeRow = (id) => ({ get: async (user) => (await home(user)).rows.find((r) => r.id === id)?.items || [], ageChecked: true, maxAge: 1800 });
+const homeRow = (id) => ({ get: async (user) => (await home(user)).rows.find((r) => r.id === id)?.items || [], maxAge: 1800 });
 
 const watchlist = (user, media, skip) =>
   storedItems(
@@ -234,8 +233,7 @@ async function stremioSearch(user, raw) {
 
 /**
  * Rangées de l'accueil Stremio. get(user, media, skip, extra) renvoie des titres ; paged : la rangée a une suite
- * (Stremio demande la page suivante avec skip) ; maxAge : durée de garde côté Stremio, en secondes ;
- * ageChecked : titres déjà filtrés pour un compte limité en âge.
+ * (Stremio demande la page suivante avec skip) ; maxAge : durée de garde côté Stremio, en secondes.
  */
 const ROWS = [
   { id: 'for-you', name: 'Pour toi', types: ['movie', 'series'], ...homeRow('for-you') },
@@ -255,8 +253,7 @@ const SEARCH_ID = 'mf.search';
 function sourceOf(id) {
   if (ROW_BY_ID.has(id)) return ROW_BY_ID.get(id);
   if (id.startsWith(LIST_PREFIX) && /^[\w-]{1,40}$/.test(id.slice(LIST_PREFIX.length))) return { get: listContent(id.slice(LIST_PREFIX.length)), paged: true, maxAge: 300 };
-  // La recherche passe par le pipeline, qui applique déjà le contrôle parental.
-  if (id === SEARCH_ID) return { get: (user, _media, _skip, extra) => stremioSearch(user, extra.search), maxAge: 3600, ageChecked: true };
+  if (id === SEARCH_ID) return { get: (user, _media, _skip, extra) => stremioSearch(user, extra.search), maxAge: 3600 };
   return null;
 }
 
@@ -361,8 +358,8 @@ async function catalog(req, res) {
   try {
     // Rangée sans suite : la page suivante est vide.
     let items = skip && !source.paged ? [] : await source.get(user, media, skip, extra);
-    // Contrôle parental : chaque titre servi est vérifié.
-    if (isLimited(user) && !source.ageChecked) items = await filterForAge(items, user);
+    // Les résultats gardés en mémoire ou repris de l'historique peuvent précéder un changement d'âge limite.
+    if (isLimited(user)) items = await filterForAge(items, user);
     metas = await metasOf(items, req.params.type, user);
   } catch (err) {
     if (!err.status || err.status >= 500) console.error('[stremio]', err);
