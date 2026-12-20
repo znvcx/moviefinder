@@ -3,92 +3,121 @@ import { state } from '../state.js';
 import { esc, $, $$, nf, timeAgo, toast, toastError, debounce, icon, appUrl, copyText } from '../ui.js';
 import { mountEngines } from '../engines.js';
 import { modal } from '../components.js';
-import { regionOptions, languageOptions } from './settings.js';
+import { mountConfigPanel } from './admin-config.js';
 
 const plural = (n, one, many = `${one}s`) => (n > 1 ? many : one);
 const usd = (v) => `${Number(v || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
 
+const TABS = [
+  ['config', 'Configuration'],
+  ['base', 'Base & IA'],
+  ['users', 'Comptes'],
+  ['usage', 'Consommation'],
+  ['backup', 'Sauvegarde'],
+];
+
 export async function render(el) {
   const data = await api.get('/admin');
-  const s = data.settings;
   const st = data.stats;
+  let activeTab = 'config';
+  let cleanupConfig = null;
   // Sauvegarde et restauration redemandent le mot de passe (sauf compte du portail sans mot de passe).
   const pwField = state.me.user.hasPassword ? '<label class="field"><span>Ton mot de passe, pour confirmer</span><input name="password" type="password" autocomplete="current-password" required></label>' : '';
-  el.innerHTML = `<div class="page narrow admin">
+
+  el.innerHTML = `<div class="page admin admin-wide">
     <h1 class="h-page">Administration</h1>
     <p class="admin-stats">
       <span><b>${nf(st.users)}</b> ${plural(st.users, 'compte')}</span><span><b>${nf(st.activeWeek)}</b> ${plural(st.activeWeek, 'actif', 'actifs')} cette semaine</span><span><b>${nf(st.searchesToday)}</b> ${plural(st.searchesToday, 'recherche')} aujourd'hui</span><span><b>${usd(st.month.spend)}</b> d'IA ce mois-ci</span>
     </p>
 
-    <section class="panel" id="tmdb">
-      <h2>Base de films (TMDB)</h2>
-      <p class="muted">MovieFinder lit les films, séries, affiches et bandes-annonces sur The Movie Database. La clé est gratuite : crée un compte sur themoviedb.org, puis demande une clé dans Paramètres, API.</p>
-      ${
-        data.tmdb.fromEnv
-          ? `<p class="ok-line">Clé fournie par l'environnement du serveur (${esc(data.tmdb.hint)}).</p>`
-          : `<form data-form="tmdb" class="stack">
-        ${data.tmdb.configured ? `<p class="ok-line">Clé enregistrée (${esc(data.tmdb.hint)}). Saisis-en une autre pour la remplacer.</p>` : '<p class="warn-line">Aucune clé : les recherches ne peuvent pas fonctionner.</p>'}
-        <label class="field"><span>Clé API (v3) ou jeton de lecture (v4)</span><input name="key" type="password" autocomplete="off" spellcheck="false" required><small>Les deux fonctionnent : colle celui que TMDB t'affiche.</small></label>
-        <div class="form-actions"><button class="btn btn-lamp" type="submit">Vérifier et enregistrer</button><a class="link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer">Obtenir une clé TMDB</a></div>
-      </form>`
-      }
-    </section>
+    <div class="admin-tabs" role="tablist" aria-label="Sections d’administration">
+      ${TABS.map(([id, label]) => `<button type="button" role="tab" class="admin-tab${id === activeTab ? ' on' : ''}" data-admin-tab="${id}" aria-selected="${id === activeTab}">${label}</button>`).join('')}
+    </div>
 
-    <section class="panel">
-      <h2>Moteurs IA de l'instance</h2>
-      <p class="muted">Ils servent à toutes les personnes inscrites qui n'ont pas leur propre clé. Plusieurs moteurs : le moteur par défaut d'abord, les autres prennent le relais en cas de panne. Une recherche fait deux appels (comprendre la demande, puis choisir et argumenter).</p>
-      <div data-engines></div>
-    </section>
+    <div data-tab-panel="config">
+      <div data-config-root></div>
+    </div>
 
-    <section class="panel">
-      <h2>Inscriptions et limites</h2>
-      <form data-form="settings" class="stack">
-        <label class="field"><span>Nom de l'instance</span><input name="instanceName" value="${esc(s.instanceName)}" maxlength="40"></label>
-        <label class="check"><input type="checkbox" name="allowRegistration" ${s.allowRegistration ? 'checked' : ''}><span>Tout le monde peut créer un compte</span></label>
-        <label class="check"><input type="checkbox" name="userKeys" ${s.userKeys ? 'checked' : ''}><span>Chacun peut brancher sa propre clé IA (sans limite quotidienne)</span></label>
-        <div class="field-row">
-          <label class="field"><span>Recherches IA par personne et par jour</span><input name="dailyQuota" type="number" min="0" max="10000" value="${s.dailyQuota}"><small>0 = illimité. Au-delà, la recherche continue en mode simple. Les administrateurs n'ont pas de limite.</small></label>
-          <label class="field"><span>Budget IA mensuel ($)</span><input name="monthlyBudget" type="number" min="0" step="0.5" value="${s.monthlyBudget}"><small>0 = aucun plafond. Estimation d'après les tarifs connus.</small></label>
-        </div>
-        <div class="field-row">
-          <label class="field"><span>Pays par défaut</span><select name="defaultRegion">${regionOptions(s.defaultRegion)}</select></label>
-          <label class="field"><span>Langue des fiches par défaut</span><select name="defaultLanguage">${languageOptions(s.defaultLanguage)}</select></label>
-        </div>
-        <button class="btn btn-lamp" type="submit">Enregistrer</button>
-      </form>
-    </section>
+    <div data-tab-panel="base" hidden>
+      <section class="panel" id="tmdb">
+        <h2>Base de films (TMDB)</h2>
+        <p class="muted">MovieFinder lit les films, séries, affiches et bandes-annonces sur The Movie Database. La clé est gratuite : crée un compte sur themoviedb.org, puis demande une clé dans Paramètres, API.</p>
+        ${
+          data.tmdb.fromEnv
+            ? `<p class="ok-line">Clé fournie par l'environnement du serveur (${esc(data.tmdb.hint)}).</p>`
+            : `<form data-form="tmdb" class="stack">
+          ${data.tmdb.configured ? `<p class="ok-line">Clé enregistrée (${esc(data.tmdb.hint)}). Saisis-en une autre pour la remplacer.</p>` : '<p class="warn-line">Aucune clé : les recherches ne peuvent pas fonctionner.</p>'}
+          <label class="field"><span>Clé API (v3) ou jeton de lecture (v4)</span><input name="key" type="password" autocomplete="off" spellcheck="false" required><small>Les deux fonctionnent : colle celui que TMDB t'affiche.</small></label>
+          <div class="form-actions"><button class="btn btn-lamp" type="submit">Vérifier et enregistrer</button><a class="link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer">Obtenir une clé TMDB</a></div>
+        </form>`
+        }
+      </section>
 
-    <section class="panel">
-      <h2>Consommation IA</h2>
-      <p class="muted">Moteurs de l'instance seulement (les clés personnelles ne coûtent rien à l'instance). Coûts estimés d'après les tarifs connus.</p>
-      <div data-usage aria-busy="true"></div>
-    </section>
+      <section class="panel">
+        <h2>Moteurs IA de l'instance</h2>
+        <p class="muted">Ils servent à toutes les personnes inscrites qui n'ont pas leur propre clé. Plusieurs moteurs : le moteur par défaut d'abord, les autres prennent le relais en cas de panne. Une recherche fait deux appels (comprendre la demande, puis choisir et argumenter).</p>
+        <div data-engines></div>
+      </section>
+    </div>
 
-    <section class="panel">
-      <h2>Comptes</h2>
-      ${data.env.sso ? '<p class="muted small">La connexion par le portail est active : les personnes du portail ont un compte dès leur première visite. Les comptes classiques (adresse et mot de passe) fonctionnent toujours.</p>' : ''}
-      <p class="muted small">Le contrôle parental filtre toutes les listes, fiches et recherches selon l'âge choisi ; les titres sans classification ne sont montrés que s'ils relèvent de l'animation ou du familial.</p>
-      <label class="field"><span class="sr">Chercher un compte</span><input type="search" data-user-q placeholder="Chercher par nom ou adresse"></label>
-      <div data-users></div>
-    </section>
+    <div data-tab-panel="usage" hidden>
+      <section class="panel">
+        <h2>Consommation IA</h2>
+        <p class="muted">Moteurs de l'instance seulement (les clés personnelles ne coûtent rien à l'instance). Coûts estimés d'après les tarifs connus.</p>
+        <div data-usage aria-busy="true"></div>
+      </section>
+    </div>
 
-    <section class="panel">
-      <h2>Sauvegarde</h2>
-      <p class="muted">Une copie complète de la base : comptes, avis, listes, recherches, réglages. Les clés API y restent chiffrées : pour les relire après une restauration, l'instance doit garder le même secret (APP_SECRET ou fichier .secret).</p>
-      <form data-form="backup" class="stack">
-        ${pwField}
-        <button class="btn btn-ghost" type="submit">${icon('download')}<span>Télécharger une sauvegarde</span></button>
-      </form>
-      <details class="danger-zone"><summary>Restaurer une sauvegarde</summary>
-        <form data-form="restore" class="stack">
-          <p>La base actuelle est remplacée par celle du fichier (elle est gardée à côté, dans moviefinder.before-restore.db), puis l'application redémarre. Tout le monde devra peut-être se reconnecter.</p>
-          <label class="field"><span>Fichier de sauvegarde (.db)</span><input name="file" type="file" accept=".db,.sqlite,application/octet-stream" required></label>
+    <div data-tab-panel="users" hidden>
+      <section class="panel">
+        <h2>Comptes</h2>
+        ${data.env.sso ? '<p class="muted small">La connexion par le portail est active : les personnes du portail ont un compte dès leur première visite. Les comptes classiques (adresse et mot de passe) fonctionnent toujours.</p>' : ''}
+        <p class="muted small">Le contrôle parental filtre toutes les listes, fiches et recherches selon l'âge choisi ; les titres sans classification ne sont montrés que s'ils relèvent de l'animation ou du familial.</p>
+        <label class="field"><span class="sr">Chercher un compte</span><input type="search" data-user-q placeholder="Chercher par nom ou adresse"></label>
+        <div data-users></div>
+      </section>
+    </div>
+
+    <div data-tab-panel="backup" hidden>
+      <section class="panel">
+        <h2>Sauvegarde</h2>
+        <p class="muted">Une copie complète de la base : comptes, avis, listes, recherches, réglages. Les clés API y restent chiffrées : pour les relire après une restauration, l'instance doit garder le même secret (APP_SECRET ou fichier .secret).</p>
+        <form data-form="backup" class="stack">
           ${pwField}
-          <button class="btn btn-danger" type="submit">Restaurer et redémarrer</button>
+          <button class="btn btn-ghost" type="submit">${icon('download')}<span>Télécharger une sauvegarde</span></button>
         </form>
-      </details>
-    </section>
+        <details class="danger-zone"><summary>Restaurer une sauvegarde</summary>
+          <form data-form="restore" class="stack">
+            <p>La base actuelle est remplacée par celle du fichier (elle est gardée à côté, dans moviefinder.before-restore.db), puis l'application redémarre. Tout le monde devra peut-être se reconnecter.</p>
+            <label class="field"><span>Fichier de sauvegarde (.db)</span><input name="file" type="file" accept=".db,.sqlite,application/octet-stream" required></label>
+            ${pwField}
+            <button class="btn btn-danger" type="submit">Restaurer et redémarrer</button>
+          </form>
+        </details>
+      </section>
+    </div>
   </div>`;
+
+  const switchTab = (tab) => {
+    activeTab = tab;
+    for (const b of $$('[data-admin-tab]', el)) {
+      const on = b.dataset.adminTab === tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+    for (const p of $$('[data-tab-panel]', el)) {
+      p.hidden = p.dataset.tabPanel !== tab;
+    }
+  };
+  for (const b of $$('[data-admin-tab]', el)) {
+    b.addEventListener('click', () => switchTab(b.dataset.adminTab));
+  }
+
+  cleanupConfig = await mountConfigPanel($('[data-config-root]', el), {
+    onSaved: async () => {
+      state.me = await api.get('/auth/me');
+    },
+  });
 
   const tmdbForm = $('[data-form=tmdb]', el);
   tmdbForm?.addEventListener('submit', async (e) => {
@@ -103,30 +132,6 @@ export async function render(el) {
       render(el);
     } catch (err) {
       toastError(err);
-      btn.disabled = false;
-    }
-  });
-
-  $('[data-form=settings]', el).addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    const btn = f.querySelector('[type=submit]');
-    btn.disabled = true;
-    try {
-      await api.patch('/admin/settings', {
-        instanceName: f.instanceName.value,
-        allowRegistration: f.allowRegistration.checked,
-        userKeys: f.userKeys.checked,
-        dailyQuota: Number(f.dailyQuota.value),
-        monthlyBudget: Number(f.monthlyBudget.value),
-        defaultRegion: f.defaultRegion.value,
-        defaultLanguage: f.defaultLanguage.value,
-      });
-      state.me = await api.get('/auth/me');
-      toast('Réglages enregistrés.');
-    } catch (err) {
-      toastError(err);
-    } finally {
       btn.disabled = false;
     }
   });
@@ -238,7 +243,6 @@ export async function render(el) {
       const r = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(r.error || `Erreur ${res.status}`);
       toast(`Sauvegarde acceptée (${r.users} comptes). Redémarrage…`, { ms: 8000 });
-      // L'application revient d'elle-même sous systemd ; on recharge dès qu'elle répond.
       const wait = async (n) => {
         await new Promise((ok) => setTimeout(ok, 1500));
         const up = await fetch('api/about').then((x) => x.ok).catch(() => false);
@@ -252,6 +256,10 @@ export async function render(el) {
       btn.disabled = false;
     }
   });
+
+  return () => {
+    cleanupConfig?.();
+  };
 }
 
 const AGES = [['', 'Pas de contrôle parental'], ['0', 'Tous publics'], ['6', "Jusqu'à 6 ans"], ['10', "Jusqu'à 10 ans"], ['12', "Jusqu'à 12 ans"], ['14', "Jusqu'à 14 ans"], ['16', "Jusqu'à 16 ans"]];

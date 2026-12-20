@@ -2,6 +2,9 @@
 export const state = {
   about: null, // informations publiques de l'instance (images, inscriptions…)
   me: null, // compte connecté (null sinon)
+  config: null, // configuration publique active
+  configVersion: 0,
+  previewConfig: null, // brouillon prévisualisé par l'administration
   pending: null, // recherche en cours de lancement { prompt, media, parent, mode }
   pitches: new Map(), // ref → argument de la dernière recherche (affiché sur la fiche)
   companions: new Set(), // personnes cochées dans « Avec qui ? »

@@ -6,7 +6,7 @@ import { hashPassword, verifyPassword, needsRehash, safeEqual, sha256, randomTok
 import { createSession, destroySession, rateLimit, requireAuth } from '../lib/auth.js';
 import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
-import { getSetting, tmdbStatus } from '../services/settings.js';
+import { getSetting, tmdbStatus, publicConfig, getConfigVersion } from '../services/settings.js';
 import { userLimits } from '../services/limits.js';
 import { enginesFor, usedToday, listEngines } from '../services/engines.js';
 
@@ -60,7 +60,14 @@ export function mePayload(userId) {
       quota: !own && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null,
     },
     counts: { seen: counts.seen || 0, rated: counts.rated || 0, watchlist: counts.watchlist || 0, loved: counts.loved || 0 },
-    instance: { name: getSetting('instanceName'), userKeys: !!getSetting('userKeys'), tmdb: tmdbStatus().configured, portal: u.sso_user ? config.sso.portal || null : null },
+    instance: {
+      name: getSetting('instanceName'),
+      userKeys: !!getSetting('userKeys'),
+      tmdb: tmdbStatus().configured,
+      portal: u.sso_user ? config.sso.portal || null : null,
+      configVersion: getConfigVersion(),
+      config: publicConfig(),
+    },
   };
 }
 

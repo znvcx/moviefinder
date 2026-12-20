@@ -6,7 +6,20 @@ import { q, validateBackup } from '../db/index.js';
 import { HttpError, cleanText, clamp } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { verifyPassword } from '../lib/crypto.js';
-import { allSettings, setSetting, setTmdbKey, tmdbStatus } from '../services/settings.js';
+import {
+  allSettings,
+  setTmdbKey,
+  tmdbStatus,
+  adminConfigPayload,
+  updateSettings,
+  resetSettings,
+  listAudit,
+  rollbackAudit,
+  exportConfig,
+  importConfig,
+  publicConfig,
+  getConfigVersion,
+} from '../services/settings.js';
 import { availableModels, listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, instanceSpendThisMonth } from '../services/engines.js';
 import { testKey } from '../tmdb/client.js';
 import { config } from '../config.js';
@@ -41,22 +54,93 @@ router.get('/', (_req, res) => {
 
 router.patch('/settings', (req, res) => {
   const b = req.body;
-  if (b.instanceName !== undefined) setSetting('instanceName', cleanText(b.instanceName, 40) || 'MovieFinder');
-  if (b.allowRegistration !== undefined) setSetting('allowRegistration', !!b.allowRegistration);
-  if (b.userKeys !== undefined) setSetting('userKeys', !!b.userKeys);
-  if (b.dailyQuota !== undefined) setSetting('dailyQuota', clamp(Math.round(Number(b.dailyQuota) || 0), 0, 10_000));
-  if (b.monthlyBudget !== undefined) setSetting('monthlyBudget', clamp(Number(b.monthlyBudget) || 0, 0, 100_000));
+  const patch = {};
+  if (b.instanceName !== undefined) patch.instanceName = cleanText(b.instanceName, 40) || 'MovieFinder';
+  if (b.allowRegistration !== undefined) patch.allowRegistration = !!b.allowRegistration;
+  if (b.userKeys !== undefined) patch.userKeys = !!b.userKeys;
+  if (b.dailyQuota !== undefined) patch.dailyQuota = clamp(Math.round(Number(b.dailyQuota) || 0), 0, 10_000);
+  if (b.monthlyBudget !== undefined) patch.monthlyBudget = clamp(Number(b.monthlyBudget) || 0, 0, 100_000);
   if (b.defaultRegion !== undefined) {
     const r = validRegion(b.defaultRegion);
     if (!r) throw new HttpError(400, 'Pays invalide.');
-    setSetting('defaultRegion', r);
+    patch.defaultRegion = r;
   }
   if (b.defaultLanguage !== undefined) {
     const l = validLanguage(b.defaultLanguage);
     if (!l) throw new HttpError(400, 'Langue invalide.');
-    setSetting('defaultLanguage', l);
+    patch.defaultLanguage = l;
   }
-  res.json({ settings: allSettings() });
+  updateSettings(patch, req.user.id, { action: 'update', summary: 'Mise à jour des réglages' });
+  res.json({ settings: allSettings(), configVersion: getConfigVersion(), publicConfig: publicConfig() });
+});
+
+// ---------------------------------------------------------------- panneau de configuration dynamique
+
+router.get('/config', (_req, res) => {
+  res.json({ ...adminConfigPayload(), tmdb: tmdbStatus() });
+});
+
+router.patch('/config', (req, res) => {
+  const patch = req.body.values && typeof req.body.values === 'object' ? req.body.values : req.body;
+  const result = updateSettings(patch, req.user.id, {
+    action: 'update',
+    summary: cleanText(req.body.summary, 120) || '',
+  });
+  res.json({
+    ...result,
+    audit: listAudit(30),
+    publicConfig: publicConfig(),
+    settings: allSettings(),
+  });
+});
+
+router.post('/config/reset', (req, res) => {
+  const domain = cleanText(req.body.domain, 40) || 'all';
+  const result = resetSettings(domain, req.user.id);
+  res.json({
+    ...result,
+    audit: listAudit(30),
+    publicConfig: publicConfig(),
+    settings: allSettings(),
+  });
+});
+
+router.get('/config/audit', (req, res) => {
+  res.json({ audit: listAudit(req.query.limit || 30) });
+});
+
+router.post('/config/rollback/:id', (req, res) => {
+  const result = rollbackAudit(req.params.id, req.user.id);
+  res.json({
+    ...result,
+    audit: listAudit(30),
+    publicConfig: publicConfig(),
+    settings: allSettings(),
+  });
+});
+
+router.get('/config/export', (_req, res) => {
+  const data = exportConfig();
+  const name = `moviefinder-config-${new Date().toISOString().slice(0, 10)}.json`;
+  res.set({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${name}"`,
+    'Cache-Control': 'no-store',
+  });
+  res.send(JSON.stringify(data, null, 2));
+});
+
+router.post('/config/import', (req, res) => {
+  const dryRun = !!req.body.dryRun;
+  const payload = req.body.payload !== undefined ? req.body.payload : req.body;
+  const result = importConfig(payload, req.user.id, { dryRun });
+  if (dryRun) return res.json(result);
+  res.json({
+    ...result,
+    audit: listAudit(30),
+    publicConfig: publicConfig(),
+    settings: allSettings(),
+  });
 });
 
 router.put('/tmdb', async (req, res) => {

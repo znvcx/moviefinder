@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { state, go } from '../state.js';
+import { cfg } from '../config.js';
 import { esc, img, icon, $, genre, runtime, country, vote, toastError } from '../ui.js';
 import { loadMembers, companionPicker, bindCompanions, chosen } from '../people.js';
 import { row, bindRows, openTrailer, ambient, titleHref, marks } from '../components.js';
@@ -30,25 +31,32 @@ export function startSearch(req) {
 export async function render(el) {
   const me = state.me;
   const first = (me.user.name || '').split(' ')[0];
+  const titleSuffix = cfg('content.homeTitleSuffix') || "qu'est-ce qu'on regarde ce soir ?";
+  const placeholder = cfg('content.searchPlaceholder') || PLACEHOLDERS[0];
+  const maxLen = Number(cfg('behavior.maxPromptLength')) || 600;
+  const minLen = Number(cfg('behavior.minPromptLength')) || 2;
+  const defaultMedia = cfg('behavior.defaultMedia') || 'any';
+  const customMoods = Array.isArray(cfg('content.moodSuggestions')) ? cfg('content.moodSuggestions').filter(Boolean) : [];
+  const moodsList = customMoods.length ? customMoods.map((label) => [label, label]) : MOODS;
   el.innerHTML = `
     <section class="stage">
       <div class="stage-art" aria-hidden="true"></div>
       <form class="ask" id="ask">
-        <h1 class="ask-title">${first ? `${esc(first)}, qu'est-ce qu'on regarde ce soir ?` : "Qu'est-ce qu'on regarde ce soir ?"}</h1>
+        <h1 class="ask-title">${first ? `${esc(first)}, ${esc(titleSuffix)}` : esc(titleSuffix.charAt(0).toUpperCase() + titleSuffix.slice(1))}</h1>
         <div class="ask-box">
           <label class="sr" for="prompt">Décris ce que tu as envie de voir</label>
-          <textarea id="prompt" name="prompt" rows="3" maxlength="600" placeholder="${esc(PLACEHOLDERS[0])}"></textarea>
+          <textarea id="prompt" name="prompt" rows="3" maxlength="${maxLen}" placeholder="${esc(placeholder)}"></textarea>
           <div class="ask-bar">
             <div class="seg" role="radiogroup" aria-label="Type">
-              <label><input type="radio" name="media" value="any" checked><span>Films et séries</span></label>
-              <label><input type="radio" name="media" value="movie"><span>Films</span></label>
-              <label><input type="radio" name="media" value="tv"><span>Séries</span></label>
+              <label><input type="radio" name="media" value="any" ${defaultMedia === 'any' ? 'checked' : ''}><span>Films et séries</span></label>
+              <label><input type="radio" name="media" value="movie" ${defaultMedia === 'movie' ? 'checked' : ''}><span>Films</span></label>
+              <label><input type="radio" name="media" value="tv" ${defaultMedia === 'tv' ? 'checked' : ''}><span>Séries</span></label>
             </div>
             <button class="btn btn-lamp" type="submit">${icon('search')}<span>Trouver</span></button>
           </div>
         </div>
         <div class="moods" aria-label="Idées de départ">
-          ${MOODS.map(([label, text]) => `<button type="button" class="chip" data-mood="${esc(text)}">${esc(label)}</button>`).join('')}
+          ${moodsList.map(([label, text]) => `<button type="button" class="chip" data-mood="${esc(text)}">${esc(label)}</button>`).join('')}
           <button type="button" class="chip chip-lamp" data-surprise>Surprends-moi</button>
         </div>
         <div data-who-box></div>
@@ -70,7 +78,7 @@ export async function render(el) {
   });
   const submit = () => {
     const text = prompt.value.trim();
-    if (text.length < 2) {
+    if (text.length < minLen) {
       prompt.focus();
       prompt.classList.add('shake');
       setTimeout(() => prompt.classList.remove('shake'), 500);

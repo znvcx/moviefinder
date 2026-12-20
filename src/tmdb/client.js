@@ -1,10 +1,11 @@
 // Client TMDB : cache SQLite, requêtes identiques fusionnées, parallélisme borné.
 import { q } from '../db/index.js';
 import { config } from '../config.js';
-import { tmdbKey } from '../services/settings.js';
+import { tmdbKey, getSetting } from '../services/settings.js';
 import { HttpError } from '../lib/util.js';
 
 const MAX_INFLIGHT = 10;
+const maxInflight = () => Math.max(2, Math.min(20, Number(getSetting('performance.tmdbMaxInflight')) || MAX_INFLIGHT));
 let inflight = 0;
 const queue = [];
 const pending = new Map();
@@ -12,7 +13,7 @@ const pending = new Map();
 const truces = new Map();
 
 async function slot() {
-  if (inflight < MAX_INFLIGHT && !queue.length) {
+  if (inflight < maxInflight() && !queue.length) {
     inflight++;
     return;
   }
@@ -77,7 +78,8 @@ async function fetchJson(path, params, key = tmdbKey()) {
 /**
  * GET TMDB avec cache. ttl en secondes. La clé de cache ne contient jamais la clé API.
  */
-export async function tmdb(path, params = {}, ttl = 86_400) {
+export async function tmdb(path, params = {}, ttl) {
+  const effectiveTtl = ttl ?? (Number(getSetting('performance.tmdbCacheTtl')) || 86_400);
   const cacheKey = path + '?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').sort()).toString();
   const hit = q.one('SELECT value, expires_at FROM cache WHERE key = ?', cacheKey);
   if (hit && hit.expires_at > Date.now()) return JSON.parse(hit.value);
@@ -93,7 +95,7 @@ export async function tmdb(path, params = {}, ttl = 86_400) {
         'INSERT INTO cache (key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at',
         cacheKey,
         JSON.stringify(data),
-        Date.now() + ttl * 1000
+        Date.now() + effectiveTtl * 1000
       );
       return data;
     })

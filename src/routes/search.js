@@ -4,6 +4,7 @@ import { HttpError, cleanText } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { runSearch, publicSearch } from '../reco/pipeline.js';
 import { filterForAge } from '../services/parental.js';
+import { getSetting } from '../services/settings.js';
 import { mePayload } from './auth.js';
 
 export const router = Router();
@@ -13,12 +14,15 @@ export const router = Router();
  * Le flux permet à l'interface d'afficher l'avancement réel (comprendre, rassembler, vérifier, choisir).
  */
 router.post('/', async (req, res) => {
-  rateLimit(`search:${req.user.id}`, 30, 10 * 60_000, 'Beaucoup de recherches en peu de temps : patiente quelques minutes.');
+  const searchLimit = Number(getSetting('performance.searchRateLimit')) || 30;
+  const maxLen = Number(getSetting('behavior.maxPromptLength')) || 600;
+  const minLen = Number(getSetting('behavior.minPromptLength')) || 2;
+  rateLimit(`search:${req.user.id}`, searchLimit, 10 * 60_000, 'Beaucoup de recherches en peu de temps : patiente quelques minutes.');
   const mode = ['new', 'refine', 'more'].includes(req.body.mode) ? req.body.mode : 'new';
-  const prompt = cleanText(req.body.prompt, 600);
+  const prompt = cleanText(req.body.prompt, maxLen);
   const media = ['movie', 'tv'].includes(req.body.media) ? req.body.media : 'any';
   const parentUuid = req.body.parent ? cleanText(req.body.parent, 40) : null;
-  if (mode !== 'more' && prompt.length < 2) throw new HttpError(400, 'Décris ce que tu as envie de voir.');
+  if (mode !== 'more' && prompt.length < minLen) throw new HttpError(400, `Décris ce que tu as envie de voir (au moins ${minLen} caractères).`);
   if (mode !== 'new' && !parentUuid) throw new HttpError(400, 'Recherche à affiner manquante.');
 
   res.status(200);

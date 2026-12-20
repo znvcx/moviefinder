@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { state, go } from './state.js';
+import { setRuntimeConfig, cfg } from './config.js';
 import { esc, icon, img, $, toastError, debounce, years, transition, wordmark } from './ui.js';
 import { bindMarks, ambient } from './components.js';
 import * as auth from './views/auth.js';
@@ -188,7 +189,7 @@ function bindQuick(signal) {
     } catch (err) {
       toastError(err);
     }
-  }, 220);
+  }, Number(cfg('performance.quickSearchDebounce')) || 220);
   input.addEventListener('input', run);
   input.addEventListener('keydown', (e) => {
     if (list.hidden) return;
@@ -313,12 +314,14 @@ document.addEventListener('keydown', (e) => {
 export async function boot() {
   try {
     state.about = await api.get('/about');
+    setRuntimeConfig(state.about.config, state.about.configVersion);
   } catch (err) {
     app.innerHTML = `<div class="empty"><h1>Le serveur ne répond pas</h1><p>${esc(err.message)}</p></div>`;
     return;
   }
   try {
     state.me = await api.get('/auth/me');
+    if (state.me?.instance?.config) setRuntimeConfig(state.me.instance.config, state.me.instance.configVersion);
   } catch {
     state.me = null;
   }

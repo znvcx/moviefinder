@@ -14,7 +14,7 @@ import { router as shareRoutes, publicRouter as sharedRoutes } from './routes/sh
 import { router as stremioRoutes } from './routes/stremio.js';
 import { router as lifeRoutes } from './routes/life.js';
 import { router as tonightRoutes } from './routes/tonight.js';
-import { getSetting, tmdbStatus } from './services/settings.js';
+import { getSetting, tmdbStatus, publicConfig, getConfigVersion } from './services/settings.js';
 import { trending } from './tmdb/api.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -82,6 +82,8 @@ api.get('/about', (_req, res) => {
     setup: noAdmin ? { codeRequired: !!config.setupCode, firstUser: !q.one('SELECT 1 FROM users LIMIT 1') } : null,
     tmdb: tmdbStatus().configured,
     images: config.tmdbImages,
+    configVersion: getConfigVersion(),
+    config: publicConfig(),
   });
 });
 

@@ -28,6 +28,17 @@ CREATE TABLE IF NOT EXISTS settings (
   value  TEXT
 );
 
+-- Journal d'audit des modifications de la configuration dynamique (sans jamais stocker de secret en clair).
+CREATE TABLE IF NOT EXISTS settings_audit (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  action      TEXT NOT NULL,
+  summary     TEXT NOT NULL DEFAULT '',
+  diff        TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS settings_audit_created ON settings_audit (created_at DESC);
+
 -- Moteurs IA : user_id NULL = moteur de l'instance (administration), sinon moteur personnel.
 CREATE TABLE IF NOT EXISTS ai_engines (
   id            INTEGER PRIMARY KEY,
