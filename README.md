@@ -77,6 +77,8 @@ Pour envoyer des e-mails, ouvre Administration, onglet « Configuration », sect
 
 Derrière un proxy (nginx, Caddy), laisse `HOST=127.0.0.1` et mets `SECURE_COOKIES=true`. Désactive la mise en tampon pour `/api/search` (la réponse arrive en flux) ; l'application envoie déjà `X-Accel-Buffering: no`.
 
+Une fois l'envoi configuré, renseigne aussi **l'adresse publique** de l'application (champ du même panneau) : elle sert aux liens des e-mails. Chaque personne peut alors demander ses notifications par e-mail dans ses réglages (aucun envoi par défaut, confirmation par lien, désinscription en un clic).
+
 ### Essayer sans clé
 
 ```bash

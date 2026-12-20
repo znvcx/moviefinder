@@ -6,12 +6,15 @@ import { getDetails } from '../tmdb/api.js';
 import { ageAllowed } from '../tmdb/certs.js';
 import { userProviders } from '../routes/auth.js';
 import { userCtx } from './marks.js';
+import { queueMail } from './mail-notify.js';
 
 const EVERY_MS = 6 * 3600_000;
 const RETRY_ON_FAILURE_MS = 15 * 60_000;
 
 export function notify(userId, { key, message, link }) {
-  q.run('INSERT OR IGNORE INTO alerts (user_id, key, message, link) VALUES (?, ?, ?, ?)', userId, key, message, link);
+  const r = q.run('INSERT OR IGNORE INTO alerts (user_id, key, message, link) VALUES (?, ?, ?, ?)', userId, key, message, link);
+  // Une alerte nouvelle part aussi par e-mail pour qui l'a demandé (la clé évite tout doublon).
+  if (r.changes) queueMail(userId, { key, title: message, link });
 }
 
 export const listAlerts = (userId) =>

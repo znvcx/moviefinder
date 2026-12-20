@@ -16,6 +16,8 @@ import { router as lifeRoutes } from './routes/life.js';
 import { router as tonightRoutes } from './routes/tonight.js';
 import { getSetting, tmdbStatus, publicConfig, getConfigVersion } from './services/settings.js';
 import { trending } from './tmdb/api.js';
+import { mailPublicRouter, mailMeRouter, startMailScheduler } from './services/mail-notify.js';
+import { refreshAlerts } from './services/alerts.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -97,9 +99,12 @@ api.get('/wall', async (_req, res) => {
 api.use('/auth', authRoutes);
 // Pages partagées : lisibles sans compte.
 api.use('/shared', sharedRoutes);
+// Liens des e-mails (confirmation, désinscription) : ouverts sans connexion.
+api.use('/mail', mailPublicRouter);
 api.use(requireAuth);
 api.use('/me/import', jsonLarge, objectBody);
 api.use('/search', searchRoutes);
+api.use('/me/mail', mailMeRouter);
 api.use('/me', meRoutes);
 api.use('/lists', listRoutes);
 api.use('/shares', shareRoutes);
@@ -155,6 +160,9 @@ const server = app.listen(config.port, config.host, () => {
   if (!tmdbStatus().configured) console.log("  La base de films n'est pas branchée : saisis une clé TMDB dans l'administration (ou TMDB_API_KEY).");
   if (!adminExists()) console.log(config.setupCode ? "  Crée le premier compte avec le code d'installation pour devenir administrateur." : '  Le premier compte créé deviendra administrateur.');
 });
+
+// Envois d'e-mails et recherche des alertes en arrière-plan (seulement pour qui a demandé les e-mails).
+startMailScheduler({ refresh: refreshAlerts });
 
 let stopping = false;
 function shutdown(signal, code = 0) {

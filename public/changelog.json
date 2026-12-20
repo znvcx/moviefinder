@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-20",
+    "changes": [
+      "Tu peux maintenant recevoir tes notifications par e-mail, tout de suite ou en un résumé par jour, et t'arrêter en un clic quand tu veux."
+    ]
+  },
+  {
     "version": "0.2.14",
     "date": "2026-12-20",
     "changes": [

@@ -55,6 +55,20 @@ export async function render(el) {
       <label class="check"><input type="checkbox" data-social ${u.social ? 'checked' : ''}><span>Me rendre visible pour choisir à plusieurs</span></label>
       <p class="muted small">Les personnes qui ont aussi activé cette option voient ton prénom. Elles peuvent choisir un titre avec toi (tes goûts et les titres que tu as vus sont alors pris en compte et transmis au moteur IA utilisé), te conseiller des titres et voir ce que tu as pensé de ceux qu'elles t'ont conseillés.</p>
     </section>
+    <section class="panel" id="notifications" data-mail hidden>
+      <h2>Notifications par e-mail</h2>
+      <form data-form="mail" class="stack">
+        <label class="field"><span>Recevoir mes alertes par e-mail</span>
+          <select name="mode">
+            <option value="off">Non, seulement dans l'application</option>
+            <option value="instant">Oui, dès qu'il y a du nouveau</option>
+            <option value="daily">Oui, un résumé par jour</option>
+          </select>
+          <small data-mail-note></small>
+        </label>
+        <button class="btn btn-lamp" type="submit">Enregistrer</button>
+      </form>
+    </section>
     <section class="panel" id="limites">
       <h2>Ce que je ne veux pas voir</h2>
       <p class="muted">Ces sujets sont écartés des suggestions et signalés sur les fiches. C'est une aide, pas une garantie : toutes les fiches ne sont pas renseignées. Tes listes restent entières.</p>
@@ -173,6 +187,34 @@ export async function render(el) {
       toastError(err);
     } finally {
       box.disabled = false;
+    }
+  });
+  // Notifications par e-mail : la section n'apparaît que si l'instance sait en envoyer (ou si la personne en reçoit déjà).
+  const mailBox = $('[data-mail]', el);
+  const mailForm = $('[data-form=mail]', el);
+  api
+    .get('/me/mail')
+    .then((m) => {
+      if (!m.available && m.mode === 'off') return;
+      mailBox.hidden = false;
+      mailForm.mode.value = m.mode;
+      $('[data-mail-note]', el).textContent = `Les messages partent à ${m.email}. La première fois, un lien de confirmation t'est envoyé. Chaque e-mail permet aussi de se désinscrire.${m.available ? '' : " L'envoi est actuellement suspendu sur cette instance."}`;
+    })
+    .catch(() => {});
+  mailForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = mailForm.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      const r = await api.put('/me/mail', { mode: mailForm.mode.value });
+      if (r.pending) {
+        mailForm.mode.value = r.mode;
+        toast(`Un e-mail de confirmation vient de partir à ${r.email}. Ouvre son lien pour activer les notifications.`);
+      } else toast('Enregistré.');
+    } catch (err) {
+      toastError(err);
+    } finally {
+      btn.disabled = false;
     }
   });
   $('[data-form=limits]', el).addEventListener('submit', async (e) => {

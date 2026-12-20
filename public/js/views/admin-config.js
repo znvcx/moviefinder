@@ -688,7 +688,7 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
         try {
           const res = await api.post(action.endpoint, {});
           out.className = 'small ok-line';
-          out.textContent = `Message envoyé à ${res.to}. Vérifie ta boîte de réception (et les indésirables).${res.enabled === false ? ' Attention : « Envoyer des e-mails » est encore désactivé.' : ''}`;
+          out.textContent = `Message envoyé à ${res.to}. Vérifie ta boîte de réception (et les indésirables).${res.enabled === false ? ' Attention : « Envoyer des e-mails » est encore désactivé.' : ''}${res.publicUrl === false ? ' Pour les notifications, renseigne aussi l’adresse publique de l’application.' : ''}`;
         } catch (err) {
           out.className = 'small warn-line';
           out.textContent = err.message;
