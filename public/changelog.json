@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-19",
+    "date": "2026-12-20",
     "changes": [
+      "L'addon Stremio est plus fiable : les recherches suivent mieux ta frappe, une recherche sans résultat peut être retentée, et les réglages ne renouvellent plus ton adresse par erreur.",
       "Tes suggestions dans Stremio tiennent mieux compte de la limite d’âge de ton compte.",
       "La page des abonnements respecte désormais pleinement les limites d'âge configurées sur ton compte.",
       "Les échanges avec la base de films sont plus fiables et les recommandations affichées sur les fiches évitent certains oublis ou pays manquants.",

@@ -338,7 +338,14 @@ async function mountStremio(box, action) {
       $$('button:disabled', box).forEach((b) => (b.disabled = false));
       return;
     }
-    data = { url: null };
+    // Lecture impossible : on ne sait pas si l'addon est actif, et activer renouvellerait l'adresse. On propose de relire.
+    box.removeAttribute('aria-busy');
+    box.innerHTML = `<button type="button" class="btn btn-ghost" data-retry><span>Réessayer</span></button>`;
+    $('[data-retry]', box).onclick = (e) => {
+      e.currentTarget.disabled = true;
+      mountStremio(box);
+    };
+    return;
   }
   box.removeAttribute('aria-busy');
   if (!data.url) {

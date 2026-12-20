@@ -698,6 +698,7 @@ test('addon Stremio : « à voir » et avis donnés depuis la fiche Stremio', as
   assert.ok((await s('GET', '/me/stremio')).data.usedAt, 'le passage de Stremio est noté');
 
   const streams = async (id = 'tt0496243') => (await (await fetch(`${root}stream/movie/${id}.json`)).json()).streams;
+  assert.deepEqual((await (await fetch(`${root}stream/series/tt0496243.json`)).json()).streams, [], 'un film ne reçoit pas de liens pour une requête de série');
   let list = await streams();
   assert.equal(list.length, 2);
   assert.match(list[0].description, /Ajouter à ma liste « à voir »/);

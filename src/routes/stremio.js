@@ -44,13 +44,24 @@ const peek = (key) => {
   const hit = memo.get(key);
   return hit && hit.until > Date.now() ? hit.value : null;
 };
-function remember(key, ttlMs, fn) {
+/**
+ * Calcul partagé et gardé ttlMs. Un échec n'est pas gardé ; un résultat que isKept refuse (recherche sans résultat)
+ * n'est gardé que RETRY_GRACE_MS, le temps que le second catalogue de Stremio reprenne le même calcul.
+ * Une entrée n'est retirée que si elle porte encore ce calcul : un remplaçant plus récent reste.
+ */
+const RETRY_GRACE_MS = 15_000;
+function remember(key, ttlMs, fn, isKept = () => true) {
   const hit = peek(key);
   if (hit) return hit;
+  const mine = () => memo.get(key)?.value === value;
   const value = Promise.resolve()
     .then(fn)
+    .then((result) => {
+      if (!isKept(result) && mine()) memo.get(key).until = Math.min(memo.get(key).until, Date.now() + RETRY_GRACE_MS);
+      return result;
+    })
     .catch((err) => {
-      memo.delete(key);
+      if (mine()) memo.delete(key);
       throw err;
     });
   memo.delete(key);
@@ -198,9 +209,11 @@ function recentSame(user, prompt) {
   return items.filter((it) => !done.has(`${it.media}:${it.id}`));
 }
 
+/** Note ce qui vient d'être tapé, avant tout retour anticipé : une attente plus ancienne devient caduque. */
+const noteTyping = (userId, key) => typing.set(userId, { key, at: Date.now() });
+
 /** Laisse finir la frappe : vrai si personne n'a tapé autre chose entre-temps. */
-async function lastTyped(userId, key) {
-  typing.set(userId, { key, at: Date.now() });
+async function settled(userId, key) {
   await new Promise((r) => setTimeout(r, SETTLE_MS));
   return typing.get(userId)?.key === key;
 }
@@ -215,10 +228,15 @@ async function stremioSearch(user, raw) {
   if (!user.stremio_search) return [];
   const prompt = cleanText(raw, 600);
   const key = `${user.id}|search|${plain(prompt)}`;
+  noteTyping(user.id, key);
   const known = peek(key);
   if (known) return known;
   if (plain(prompt).length < 4 || !describesAWish(prompt)) return [];
-  if (!(await lastTyped(user.id, key))) return [];
+  if (!(await settled(user.id, key))) return [];
+  // Pendant l'attente, l'addon a pu être désactivé, la recherche coupée ou l'adresse renouvelée.
+  const fresh = q.one('SELECT * FROM users WHERE id = ? AND disabled = 0', user.id);
+  if (!fresh || !fresh.stremio_search || !fresh.stremio_token || fresh.stremio_token !== user.stremio_token) return [];
+  user = fresh;
   return remember(key, 60 * MINUTE, async () => {
     const reused = recentSame(user, prompt);
     if (reused) return reused;
@@ -226,7 +244,7 @@ async function stremioSearch(user, raw) {
     rateLimit(`search:${user.id}`, 30, 10 * MINUTE, 'Beaucoup de recherches en peu de temps.');
     const id = await runSearch({ user, prompt, media: 'any', mode: 'new' });
     return jsonParse(q.one('SELECT results FROM searches WHERE uuid = ?', id)?.results, {}).items || [];
-  });
+  }, (items) => items.length > 0);
 }
 
 // ---------------------------------------------------------------- catalogues
@@ -394,7 +412,8 @@ router.get('/:token/stream/:type/:id.json', async (req, res) => {
   const imdb = String(req.params.id).split(':')[0];
   res.set('Cache-Control', 'no-store');
   const t = MEDIA[req.params.type] && /^tt\d{5,10}$/.test(imdb) ? await findByImdb(imdb, userCtx(user).language).catch(() => null) : null;
-  if (!t || (isLimited(user) && !(await filterForAge([t], user)).length)) return res.json({ streams: [], cacheMaxAge: 0 });
+  // Un même identifiant IMDb ne désigne qu'un type : pas de liens de film pour une requête de série, ni l'inverse.
+  if (!t || t.media !== MEDIA[req.params.type] || (isLimited(user) && !(await filterForAge([t], user)).length)) return res.json({ streams: [], cacheMaxAge: 0 });
   const ref = refOf(t);
   const mark = markOf(q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, t.media, t.id));
   const name = addonName(user);
