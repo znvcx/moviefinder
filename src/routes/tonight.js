@@ -12,7 +12,7 @@ import { setProgress, progressOf } from '../services/progress.js';
 import { addJournal } from '../services/journal.js';
 import { suggest, suggestionItem } from '../services/suggest.js';
 import { resolveCompanions, groupContext } from '../services/social.js';
-import { limitHits, limitsPrompt } from '../services/limits.js';
+import { limitsPrompt } from '../services/limits.js';
 import { filterForAge, isLimited } from '../services/parental.js';
 import { notify } from '../services/alerts.js';
 import { buildProfile, profileText, tasteScore } from '../reco/taste.js';
@@ -203,7 +203,9 @@ router.post('/verdict/:media/:id', async (req, res) => {
     const reasons = (Array.isArray(data.reasons) ? data.reasons : []).map((r) => cleanText(r, 240).replace(/\s*[—―]\s*/g, ', ')).filter(Boolean).slice(0, 3);
     if (!['yes', 'maybe', 'no'].includes(data.verdict) || !reasons.length) return res.json(basic);
     res.json({ verdict: data.verdict, score: clamp(Math.round(Number(data.score) || 0), 0, 100), reasons, ai: true });
-  } catch {
+  } catch (err) {
+    // Sans détail (le message pourrait citer une clé) : seuls le type et le statut de l'erreur sont consignés.
+    console.error('[verdict] erreur lors du verdict avec IA :', err?.name || 'Error', err?.status || '');
     res.json(basic);
   }
 });
