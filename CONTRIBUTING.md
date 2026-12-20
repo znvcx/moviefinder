@@ -8,3 +8,4 @@ Merci ! Quelques repères :
 - L'interface est en français, au tutoiement, sans tiret cadratin.
 - Tout ce qui vient de l'extérieur (TMDB, réponse d'un modèle, saisie) est échappé avant affichage (`esc()`), et validé côté serveur.
 - Chaque commit ajoute un résumé non technique à la page « Change Logs » : `node scripts/changelog.mjs "…"`, puis committe `public/changelog.json` avec le reste (règles dans `CLAUDE.md`).
+- Toute nouvelle fonctionnalité ou réglage paramétrable doit être déclaré dans `src/services/config-schema.js` afin d'apparaître dans le panneau de configuration de l'administration (règles dans `CLAUDE.md`).
