@@ -1126,3 +1126,20 @@ test('normalisation TMDB : pays de production si origin_country vide et dédupli
   }, 'movie');
   assert.deepEqual(full.recommendations.map((r) => `${r.media}:${r.id}`), ['movie:10', 'tv:10']);
 });
+
+test('service worker : SHELL contient tous les modules et vues de public/js', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const sw = fs.readFileSync(path.resolve(import.meta.dirname, '../public/sw.js'), 'utf8');
+  const match = sw.match(/const SHELL = \[([\s\S]*?)\];/);
+  assert.ok(match, 'SHELL introuvable dans sw.js');
+  const entries = new Set([...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
+  const jsRoot = path.resolve(import.meta.dirname, '../public/js');
+  for (const dir of ['', 'views']) {
+    for (const name of fs.readdirSync(path.join(jsRoot, dir))) {
+      if (!name.endsWith('.js')) continue;
+      const rel = dir ? `js/${dir}/${name}` : `js/${name}`;
+      assert.equal(entries.has(rel), true, `${rel} manque dans SHELL de public/sw.js`);
+    }
+  }
+});

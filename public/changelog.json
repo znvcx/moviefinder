@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-20",
+    "changes": [
+      "L'application installée reste bien disponible hors ligne dès la première ouverture."
+    ]
+  },
+  {
     "version": "0.2.13",
     "date": "2026-12-20",
     "changes": [
