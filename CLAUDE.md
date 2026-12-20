@@ -17,6 +17,7 @@ puis inclure `public/changelog.json` dans le même commit.
 - Un changement invisible a aussi son résumé (« Un peu de ménage en coulisses. »).
 
 À la publication d'une version : `node scripts/changelog.mjs --release X.Y.Z` (ce commit n'a pas besoin d'autre résumé).
+Si rien n'est en attente, `--release` crée lui-même l'entrée « Un peu de ménage en coulisses. » : le journal suit toujours le numéro de `package.json`.
 
 ## Panneau de configuration (administration)
 

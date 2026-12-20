@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const FILE = fileURLToPath(new URL('../public/changelog.json', import.meta.url));
+const QUIET = 'Un peu de ménage en coulisses.';
 const today = () => new Date().toLocaleDateString('sv-SE');
 
 /** Ajoute un résumé aux nouveautés pas encore publiées (version null, en tête). */
@@ -21,7 +22,9 @@ export function addEntry(releases, text, date = today()) {
 /** Donne un numéro aux nouveautés en attente. */
 export function release(releases, version, date = today()) {
   if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) throw new Error('Version attendue au format X.Y.Z.');
-  if (releases[0]?.version !== null) throw new Error('Aucune nouveauté en attente.');
+  if (releases.some((r) => r.version === version)) return releases;
+  // Rien en attente : la publication a quand même son entrée, pour que la page et le numéro restent d'accord.
+  if (releases[0]?.version !== null) return [{ version, date, changes: [QUIET] }, ...releases];
   return [{ ...releases[0], version, date }, ...releases.slice(1)];
 }
 

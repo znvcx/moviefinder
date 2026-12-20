@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-20",
+    "date": "2026-12-21",
     "changes": [
+      "Un peu de ménage en coulisses.",
       "Tu peux maintenant recevoir tes notifications par e-mail, tout de suite ou en un résumé par jour, et t'arrêter en un clic quand tu veux."
     ]
   },
