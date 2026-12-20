@@ -36,6 +36,22 @@ function formatValue(def, val) {
   return def?.unit ? `${val} ${def.unit}` : String(val);
 }
 
+/** Texte court avec **gras** et `code`, sans autre balise : tout le reste est échappé. */
+const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
+
+/** Mode d'emploi d'un domaine (étapes, liens, bouton d'essai), décrit dans le schéma. */
+function renderGuide(dom) {
+  const g = dom.guide;
+  if (!g) return '';
+  return `<div class="cfg-guide" data-guide="${esc(dom.id)}">
+    <h4>${esc(g.title)}</h4>
+    <ol>${g.steps.map((t) => `<li>${inline(t)}</li>`).join('')}</ol>
+    ${g.links?.length ? `<p class="cfg-guide-links">${g.links.map((l) => `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(' · ')}</p>` : ''}
+    ${g.note ? `<p class="muted small">${icon('lock')} ${esc(g.note)}</p>` : ''}
+    ${g.action ? `<div class="cfg-guide-action"><button type="button" class="btn btn-ghost btn-sm" data-guide-action="${esc(dom.id)}">${esc(g.action.label)}</button><p class="small" data-guide-result="${esc(dom.id)}" role="status" aria-live="polite"></p></div>` : ''}
+  </div>`;
+}
+
 function validateField(def, raw) {
   switch (def.type) {
     case 'boolean':
@@ -52,9 +68,12 @@ function validateField(def, raw) {
       return null;
     }
     case 'text':
-    case 'textarea':
-      if (def.required && !String(raw || '').trim()) return 'Ce champ ne peut pas être vide.';
+    case 'textarea': {
+      const v = String(raw || '').trim();
+      if (def.required && !v) return 'Ce champ ne peut pas être vide.';
+      if (v && def.pattern && !new RegExp(def.pattern).test(def.lowercase ? v.toLowerCase() : v)) return def.patternError || 'Format invalide.';
       return null;
+    }
     case 'url': {
       const s = String(raw || '').trim();
       if (!s) return null;
@@ -216,7 +235,7 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
       </div>`;
     }
 
-    return `<input id="${id}" type="text" data-key="${esc(def.key)}" maxlength="${def.maxLength ?? 500}" value="${esc(val)}" ${def.required ? 'required' : ''}>`;
+    return `<input id="${id}" type="text" data-key="${esc(def.key)}" maxlength="${def.maxLength ?? 500}" value="${esc(val)}" ${def.placeholder ? `placeholder="${esc(def.placeholder)}"` : ''} ${def.required ? 'required' : ''} spellcheck="false">`;
   }
 
   function renderField(def, errs) {
@@ -234,6 +253,7 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
           ${def.secret ? `<span class="cfg-badge cfg-badge-sec">${icon('lock')} Secret</span>` : ''}
         </div>
         <p class="cfg-desc">${esc(def.description)}</p>
+        ${def.help ? `<p class="cfg-help">${icon('info')}<span>${esc(def.help)}</span></p>` : ''}
         <p class="cfg-default">Par défaut : <code>${esc(defText)}</code></p>
       </div>
       <div class="cfg-control">
@@ -351,6 +371,7 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
                 ${icon('lock')}
                 <span>Clé API TMDB : ${tmdb.configured ? `<b>configurée</b> (${esc(tmdb.hint || '••••')}${tmdb.fromEnv ? ', via environnement' : ', chiffrée en base'})` : '<b>non configurée</b>'}. Gérée dans l’onglet « Base & IA ».</span>
               </div>` : ''}
+              ${renderGuide(dom)}
               ${items.map((def) => renderField(def, errs)).join('')}
             </div>
           </details>`;
@@ -649,6 +670,34 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
   }
 
   function bindEvents() {
+    for (const btn of $$('[data-guide-action]', container)) {
+      btn.addEventListener('click', async () => {
+        const dom = schema.domains.find((d) => d.id === btn.dataset.guideAction);
+        const action = dom?.guide?.action;
+        const out = $(`[data-guide-result="${dom.id}"]`, container);
+        const prefix = action.needsSaved;
+        const pending = prefix && schema.fields.some((f) => f.key.startsWith(prefix) && isDirty(f));
+        if (pending) {
+          out.className = 'small warn-line';
+          out.textContent = 'Enregistre d’abord tes modifications (barre du bas) : l’essai utilise la configuration enregistrée.';
+          return;
+        }
+        btn.disabled = true;
+        out.className = 'small muted';
+        out.textContent = 'Envoi en cours…';
+        try {
+          const res = await api.post(action.endpoint, {});
+          out.className = 'small ok-line';
+          out.textContent = `Message envoyé à ${res.to}. Vérifie ta boîte de réception (et les indésirables).${res.enabled === false ? ' Attention : « Envoyer des e-mails » est encore désactivé.' : ''}`;
+        } catch (err) {
+          out.className = 'small warn-line';
+          out.textContent = err.message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
     $('[data-cfg-search]', container)?.addEventListener('input', (e) => {
       search = e.target.value;
       const pos = e.target.selectionStart;

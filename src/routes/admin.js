@@ -23,6 +23,7 @@ import {
 import { availableModels, listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, instanceSpendThisMonth } from '../services/engines.js';
 import { testKey } from '../tmdb/client.js';
 import { config } from '../config.js';
+import { sendMail, mailSettings } from '../services/mail.js';
 import { validRegion, validLanguage, createResetToken } from './auth.js';
 import { AGE_CHOICES } from '../tmdb/certs.js';
 
@@ -141,6 +142,19 @@ router.post('/config/import', (req, res) => {
     publicConfig: publicConfig(),
     settings: allSettings(),
   });
+});
+
+// Message d'essai vers l'adresse du compte administrateur lui-même : jamais vers une adresse saisie, pour ne pas servir de relais.
+router.post('/mail/test', async (req, res) => {
+  rateLimit(`mail-test:${req.user.id}`, 6, 10 * 60_000);
+  const s = mailSettings();
+  await sendMail({
+    to: req.user.email,
+    force: true,
+    subject: `Essai d'envoi depuis ${s.fromName || 'Finder'}`,
+    text: `Bonjour,\n\nCe message confirme que l'envoi d'e-mails par Mailgun fonctionne sur cette instance.\n\nPense à activer « Envoyer des e-mails » dans la configuration si ce n'est pas déjà fait.`,
+  });
+  res.json({ ok: true, to: req.user.email, enabled: s.enabled });
 });
 
 router.put('/tmdb', async (req, res) => {

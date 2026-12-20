@@ -50,6 +50,8 @@ export const config = {
   // Adresses de TMDB : modifiables pour les tests et le serveur de démonstration (npm run mock).
   tmdbBase: (process.env.TMDB_BASE_URL || 'https://api.themoviedb.org/3').replace(/\/+$/, ''),
   tmdbImages: (process.env.TMDB_IMAGE_BASE || 'https://image.tmdb.org/t/p').replace(/\/+$/, ''),
+  // Mailgun : vide = adresses officielles selon la région choisie dans l'administration (la variable ne sert qu'aux tests).
+  mailgunBase: (process.env.MAILGUN_BASE_URL || '').replace(/\/+$/, ''),
   // Connexion par le portail (SSO) : en-tête posé par le proxy d'authentification (YunoHost : ynh_user).
   // Lu seulement sur les requêtes venues de la machine elle-même (le proxy local). Vide = désactivé.
   sso: {

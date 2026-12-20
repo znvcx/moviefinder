@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-20",
     "changes": [
+      "Tu peux maintenant configurer l'envoi d'e-mails depuis l'administration, avec un guide pas à pas et un bouton d'essai.",
       "Les erreurs d'analyse sur « Ça va me plaire ? » sont mieux suivies pour fiabiliser le diagnostic.",
       "L'application installée reste bien disponible hors ligne dès la première ouverture."
     ]

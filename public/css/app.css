@@ -1274,6 +1274,22 @@ dialog.pop::backdrop { background: rgba(4, 3, 6, 0.7); backdrop-filter: blur(3px
   border-bottom: 1px solid var(--line);
 }
 
+/* Mode d'emploi d'une section (étapes, liens, bouton d'essai) et aide sous un champ. */
+.cfg-guide {
+  padding: 1rem 1.25rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+  background: rgba(122, 219, 184, 0.06);
+  display: grid;
+  gap: 0.6rem;
+}
+.cfg-guide h4 { margin: 0; font-size: var(--t-sm); color: var(--silver-hi); }
+.cfg-guide ol { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.5rem; font-size: var(--t-xs); color: var(--silver); line-height: 1.55; }
+.cfg-guide-links { margin: 0; font-size: var(--t-xs); }
+.cfg-guide-action { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.cfg-guide-action p { margin: 0; flex: 1 1 18rem; }
+.cfg-help { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0.15rem 0 0; font-size: var(--t-xs); color: var(--silver); }
+.cfg-help svg { flex: none; margin-top: 0.15rem; }
+
 .cfg-row {
   display: grid;
   grid-template-columns: minmax(220px, 1.1fr) minmax(240px, 1fr);

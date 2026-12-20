@@ -71,6 +71,10 @@ npm start
 
 Ouvre http://127.0.0.1:3000. Le premier compte créé devient administrateur (ou celui qui saisit `SETUP_CODE` s'il est défini). Dans l'administration, colle ta clé TMDB (gratuite, [à demander ici](https://www.themoviedb.org/settings/api)) puis ajoute un moteur IA.
 
+### E-mail (facultatif)
+
+Pour envoyer des e-mails, ouvre Administration, onglet « Configuration », section « E-mail (Mailgun) » : un guide pas à pas explique où créer le domaine d'envoi et la clé API, quoi saisir, et un bouton envoie un message d'essai à ton adresse. Sans cela, l'application n'envoie jamais d'e-mail.
+
 Derrière un proxy (nginx, Caddy), laisse `HOST=127.0.0.1` et mets `SECURE_COOKIES=true`. Désactive la mise en tampon pour `/api/search` (la réponse arrive en flux) ; l'application envoie déjà `X-Accel-Buffering: no`.
 
 ### Essayer sans clé

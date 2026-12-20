@@ -48,6 +48,10 @@ Le profil de goût (`taste.js`) agrège les avis en affinités normalisées par 
 - `js/components.js` : affiches, rangées, boutons d'avis (un seul écouteur global, état synchronisé par l'événement `mf:mark`), bande-annonce, lumière d'ambiance.
 - `js/views/` : une vue par page ; `render(root, ...params)` renvoie une fonction de nettoyage.
 
+## E-mail (`services/mail.js`)
+
+Envoi par l'API HTTP de Mailgun, sans dépendance. Les réglages sont dans le domaine `mail` du schéma de configuration (région, domaine, clé chiffrée, expéditeur, interrupteur) et se lisent à chaque envoi. Ce domaine porte un `guide` (étapes, liens, bouton d'essai) que l'administration affiche en tête de section : un nouveau fournisseur n'a rien à ajouter côté interface. `POST /api/admin/mail/test` écrit toujours à l'adresse du compte administrateur. Utiliser `mailEnabled()` avant de proposer une fonction qui envoie. `MAILGUN_BASE_URL` ne sert qu'aux tests. Le même module est repris tel quel dans les autres « Finder ».
+
 ## Données externes
 
 - TMDB : toutes les réponses sont mises en cache (6 h à 30 jours selon la nature), une copie périmée sert de secours si TMDB ne répond pas.
