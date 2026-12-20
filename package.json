@@ -1,6 +1,6 @@
 {
   "name": "moviefinder",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "private": true,
   "description": "Dis ce que tu as envie de voir : une IA (ta clé, ton moteur) te trouve les films et séries qui y correspondent vraiment, d'après les données de TMDB et tes goûts.",
   "type": "module",
