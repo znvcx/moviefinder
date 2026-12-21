@@ -1,64 +1,128 @@
 import { api } from './api.js';
 import { markFor, setMark } from './state.js';
-import { $, $$, esc, icon, toast, toastError } from './ui.js';
-import { MAX, band } from './score.js';
+import { $, esc, icon, toast, toastError } from './ui.js';
+import { DISLIKED, LIKED, MAX, band } from './score.js';
 
-export function rateControl({ value = null, ref = '', label = 'Ta note', submit = 'Enregistrer', removable = false } = {}) {
-  return `<form class="rate" data-rate="${esc(ref)}" data-band="${band(value) || ''}">
+export function rateControl({ value = null, ref = '', label = 'Ta note', removable = false } = {}) {
+  return `<div class="rate" data-rate="${esc(ref)}" data-band="${band(value) || ''}">
     <div class="rate-head"><span>${esc(label)}</span><output>${value == null ? 'Sans note' : `${value}/10`}</output></div>
     <input type="range" min="0" max="${MAX}" step="1" value="${value ?? 5}" aria-label="${esc(label)}, de 0 à 10">
     <div class="rate-scale" aria-hidden="true"><span>0</span><span>5</span><span>10</span></div>
-    <div class="rate-actions"><button type="submit" class="btn btn-lamp btn-sm">${esc(submit)}</button>
-      ${removable ? `<button type="button" class="link rate-clear" ${value == null ? 'hidden' : ''}>Retirer ma note</button>` : ''}
-    </div>
-  </form>`;
+    <p class="rate-guide"><span>${DISLIKED} · Négatif</span><span>5 · Neutre</span><span>${LIKED} · Positif</span></p>
+    ${removable ? `<button type="button" class="link rate-clear" ${value == null ? 'hidden' : ''}>Retirer ma note</button>` : ''}
+  </div>`;
 }
 
-function paint(form, value, saved = false) {
-  const input = $('input', form);
-  input.value = value ?? 5;
-  input.setAttribute('aria-valuetext', value == null ? 'Sans note' : `${value} sur ${MAX}`);
-  form.dataset.band = band(value) || '';
-  $('output', form).value = value == null ? 'Sans note' : `${value}/${MAX}`;
-  const clear = $('.rate-clear', form);
-  if (clear && saved) clear.hidden = value == null;
-}
+export function bindRating(box, save, value = null, { sync = false, advance = false } = {}) {
+  const input = $('input', box);
+  const output = $('output', box);
+  const clear = $('.rate-clear', box);
+  let saved = value;
+  let pending;
+  let saving = false;
+  let keyboardTimer;
+  let pointer;
 
-export function bindRating(form, save, value = null, { sync = false } = {}) {
-  const input = $('input', form);
-  const buttons = $$('button', form);
-  let busy = false;
+  function paint(note) {
+    input.value = note ?? 5;
+    const meaning = note <= DISLIKED ? 'négatif' : note >= LIKED ? 'positif' : 'neutre';
+    input.setAttribute('aria-valuetext', note == null ? 'Sans note' : `${note} sur ${MAX}, ${meaning}`);
+    box.dataset.band = band(note) || '';
+    output.value = note == null ? 'Sans note' : `${note}/${MAX}`;
+    if (clear) clear.hidden = saved == null;
+  }
+
   const onMark = (e) => {
-    if (e.detail.ref === form.dataset.rate) paint(form, e.detail.mark?.rating ?? null, true);
+    if (e.detail.ref !== box.dataset.rate || saving) return;
+    saved = e.detail.mark?.rating ?? null;
+    if (!pointer && !keyboardTimer) paint(saved);
   };
   if (sync) window.addEventListener('mf:mark', onMark);
-  paint(form, value, true);
-  input.addEventListener('input', () => paint(form, Number(input.value)));
-  input.addEventListener('pointerup', () => paint(form, Number(input.value)));
-  async function commit(value) {
-    if (busy) return;
-    busy = true;
-    const focused = document.activeElement;
-    for (const control of [input, ...buttons]) control.disabled = true;
-    try {
-      await save(value);
-    } catch (err) {
-      toastError(err);
-    } finally {
-      busy = false;
-      for (const control of [input, ...buttons]) control.disabled = false;
-      if (focused === input || buttons.includes(focused)) {
-        const next = focused.hidden ? input : focused;
-        if (next.isConnected && document.activeElement === document.body) next.focus({ preventScroll: true });
+  paint(saved);
+
+  async function commit(note) {
+    clearTimeout(keyboardTimer);
+    keyboardTimer = undefined;
+    pending = note;
+    if (saving) return;
+    saving = true;
+    box.dataset.saving = '';
+    if (advance) input.disabled = true;
+    if (clear) clear.disabled = true;
+    // En cas d'ajustements successifs, le dernier choix attend la fin de l'écriture en cours.
+    while (pending !== undefined) {
+      const next = pending;
+      pending = undefined;
+      if (next === saved) continue;
+      try {
+        await save(next);
+        saved = next;
+      } catch (err) {
+        toastError(err);
       }
     }
+    if (!pointer && !keyboardTimer) paint(saved);
+    saving = false;
+    delete box.dataset.saving;
+    input.disabled = false;
+    if (clear) clear.disabled = false;
   }
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    commit(Number(input.value));
+
+  // Les événements input actualisent l'affichage. Une seule écriture suit le relâchement.
+  input.addEventListener('input', () => paint(Number(input.value)));
+  input.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || pointer) return;
+    clearTimeout(keyboardTimer);
+    keyboardTimer = undefined;
+    const gesture = new AbortController();
+    pointer = gesture;
+    const finish = (end) => {
+      if (end.pointerId !== e.pointerId) return;
+      gesture.abort();
+      if (end.type === 'pointercancel') {
+        pointer = undefined;
+        paint(saved);
+        return;
+      }
+      // Le curseur natif peut encore émettre change après pointerup.
+      setTimeout(() => {
+        if (pointer !== gesture) return;
+        pointer = undefined;
+        const note = Number(input.value);
+        paint(note);
+        commit(note);
+      }, 0);
+    };
+    window.addEventListener('pointerup', finish, { signal: gesture.signal });
+    window.addEventListener('pointercancel', finish, { signal: gesture.signal });
   });
-  $('.rate-clear', form)?.addEventListener('click', () => commit(null));
-  return () => window.removeEventListener('mf:mark', onMark);
+  input.addEventListener('change', () => {
+    if (pointer) return;
+    clearTimeout(keyboardTimer);
+    keyboardTimer = setTimeout(() => commit(Number(input.value)), 350);
+  });
+  input.addEventListener('blur', () => {
+    if (keyboardTimer) commit(Number(input.value));
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const note = Number(input.value);
+      paint(note);
+      commit(note);
+    }
+  });
+  clear?.addEventListener('click', () => {
+    input.focus({ preventScroll: true });
+    paint(null);
+    commit(null);
+  });
+  return () => {
+    if (keyboardTimer) commit(Number(input.value));
+    pointer?.abort();
+    pointer = undefined;
+    window.removeEventListener('mf:mark', onMark);
+  };
 }
 
 export async function saveRating(t, rating) {
@@ -81,21 +145,26 @@ export function openRating(title, value, save, returnFocus) {
   dialog.innerHTML = `<div class="pop-box"><header class="pop-head"><h2>${esc(heading)}</h2>
     <button type="button" class="icon-btn rate-close" aria-label="Fermer">${icon('x')}</button></header>
     ${rateControl({ value, removable: true })}</div>`;
-  const form = $('.rate', dialog);
-  bindRating(form, async (note) => {
+  const box = $('.rate', dialog);
+  const unbind = bindRating(box, async (note) => {
     await save(note);
     dialog.close();
-  }, value);
-  $('.rate-close', dialog).addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  }, value, { advance: true });
+  const close = () => { if (!box.hasAttribute('data-saving')) dialog.close(); };
+  $('.rate-close', dialog).addEventListener('click', close);
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
+  dialog.addEventListener('cancel', (e) => {
+    if (box.hasAttribute('data-saving')) e.preventDefault();
+  });
   dialog.addEventListener('close', () => {
+    unbind();
     dialog.remove();
     const anchor = returnFocus?.();
     if (anchor?.isConnected) anchor.focus({ preventScroll: true });
   });
   document.body.append(dialog);
   dialog.showModal();
-  $('input', form).focus();
+  $('input', box).focus();
 }
 
 export const titleRating = (t) => rateControl({ value: markFor(t)?.rating, ref: t.ref, removable: true });

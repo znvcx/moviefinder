@@ -1,8 +1,8 @@
 // Premiers pas : on note les titres déjà vus dans une grille d'affiches connues.
 import { api } from '../api.js';
-import { state, go } from '../state.js';
-import { esc, img, icon, $, years, debounce, toast, toastError } from '../ui.js';
-import { openRating } from '../rate.js';
+import { state, markFor } from '../state.js';
+import { esc, img, icon, $, years, debounce, toastError } from '../ui.js';
+import { openRating, saveRating } from '../rate.js';
 import { band, LOVED } from '../score.js';
 
 const GOAL = 5;
@@ -11,7 +11,6 @@ export async function render(el) {
   const picks = new Map();
   const known = new Set();
   let page = 0;
-  let busy = false;
   const first = (state.me?.user?.name || '').trim().split(/\s+/)[0];
 
   el.innerHTML = `<div class="page welcome">
@@ -29,20 +28,24 @@ export async function render(el) {
       </div>
       <div class="welcome-actions">
         <a href="#/" class="link" data-later>Plus tard</a>
-        <button type="button" class="btn btn-lamp" data-save disabled>Créer mon profil</button>
+        <a href="#/" class="btn btn-lamp" data-suggestions hidden>Voir mes suggestions</a>
       </div>
     </div>
   </div>`;
 
   const grid = $('.wl-grid', el);
   const status = $('[data-status]', el);
-  const save = $('[data-save]', el);
+  const suggestions = $('[data-suggestions]', el);
+  const later = $('[data-later]', el);
 
-  const tile = (t) => `<li><button type="button" class="wl-tile" data-ref="${esc(t.ref)}" data-title="${esc(t.title)}" aria-haspopup="dialog" aria-label="${esc(`${t.title}, ${years(t)}`)}">
+  const tile = (t) => {
+    const note = markFor(t)?.rating;
+    return `<li><button type="button" class="wl-tile" data-ref="${esc(t.ref)}" data-media="${t.media}" data-id="${t.id}" data-title="${esc(t.title)}" ${note == null ? '' : `data-r="${band(note)}" data-note="${note}"`} aria-haspopup="dialog" aria-label="${esc(`${t.title}, ${note == null ? years(t) : `${note} sur 10`}`)}">
       <img src="${img(t.poster, 'w342')}" alt="" loading="lazy" draggable="false">
-      <span class="wl-badge"></span>
+      <span class="wl-badge">${note == null ? '' : `${note}/10`}</span>
       <span class="wl-cap"><b>${esc(t.title)}</b><small>${esc(years(t))}${t.media === 'tv' ? ', série' : ''}</small></span>
     </button></li>`;
+  };
 
   // Lignes pleines : les dernières affiches qui ne remplissent pas une rangée restent cachées
   // jusqu'au prochain chargement (sauf si elles sont choisies).
@@ -69,8 +72,8 @@ export async function render(el) {
     el.querySelectorAll('.welcome-dots i').forEach((d, i) => d.classList.toggle('on', i < n));
     status.textContent =
       n === 0 ? 'Aucun titre choisi pour le moment.' : n < GOAL ? `${n} titre${n > 1 ? 's' : ''}, encore ${GOAL - n} pour un bon départ.` : `${n} titres${loved ? `, dont ${loved} coup${loved > 1 ? 's' : ''} de cœur` : ''}. Parfait, continue si tu veux.`;
-    save.disabled = n === 0 || busy;
-    save.textContent = n ? `Créer mon profil (${n})` : 'Créer mon profil';
+    suggestions.hidden = n === 0;
+    later.hidden = n > 0;
   }
 
   async function more() {
@@ -92,7 +95,10 @@ export async function render(el) {
 
   function chooseRating(btn) {
     const ref = btn.dataset.ref;
-    openRating(btn.dataset.title, picks.get(ref) ?? null, (note) => {
+    const item = { ref, media: btn.dataset.media, id: btn.dataset.id };
+    const value = markFor({ ref, mark: { rating: btn.dataset.note == null ? null : Number(btn.dataset.note) } })?.rating ?? null;
+    openRating(btn.dataset.title, value, async (note) => {
+      await saveRating(item, note);
       if (note == null) {
         picks.delete(ref);
         delete btn.dataset.r;
@@ -155,23 +161,6 @@ export async function render(el) {
   });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') found.hidden = true;
-  });
-
-  save.addEventListener('click', async () => {
-    busy = true;
-    refresh();
-    save.textContent = 'Création…';
-    const rated = [...picks].map(([ref, rating]) => ({ ref, rating }));
-    try {
-      const { saved, me } = await api.post('/welcome', { rated });
-      state.me = me;
-      toast(`Profil créé à partir de ${saved} titre${saved > 1 ? 's' : ''}. Voici tes premières suggestions.`, { kind: 'ok' });
-      go('#/');
-    } catch (err) {
-      busy = false;
-      refresh();
-      toastError(err);
-    }
   });
 
   refresh();

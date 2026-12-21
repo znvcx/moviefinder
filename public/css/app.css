@@ -449,7 +449,8 @@ button.chip:hover { border-color: var(--silver); color: var(--silver-hi); }
 .hero .meta { color: var(--silver); }
 .hero-genres { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .hero-tagline { font-style: italic; font-size: var(--t-lg); color: var(--silver); max-width: 52ch; }
-.hero-actions, .hero-rate { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.hero-rate { width: min(100%, 24rem); }
 .sheet-grid { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: clamp(1.5rem, 4vw, 3.5rem); padding: 1.5rem clamp(1rem, 4vw, 3rem) 1rem; }
 .sheet-main { display: grid; gap: 1.25rem; align-content: start; }
 .why { padding: 1rem 1.25rem; border-radius: 14px; border-left: 3px solid var(--lamp); background: rgba(246, 195, 106, 0.07); }
@@ -547,20 +548,20 @@ dialog.trailer::backdrop { background: rgba(4, 3, 6, 0.88); backdrop-filter: blu
 .taste .chip { margin: 0 0.35rem 0.4rem 0; }
 
 /* ---------------------------------------------------------------- notation */
-.rate { display: grid; gap: .35rem; width: 100%; min-width: 0; }
-.hero-rate .rate { max-width: 24rem; }
-.rate-head, .rate-scale, .rate-actions { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.rate { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; width: 100%; min-width: 0; }
+.rate-head, .rate-scale { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .rate-head { color: var(--silver-hi); font-weight: 600; text-align: left; }
 .rate output { color: var(--lamp); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rate[data-band='loved'] output { color: var(--love); }
 .rate input { width: 100%; min-width: 0; height: 1.8rem; margin: 0; accent-color: var(--lamp); cursor: pointer; }
 .rate-scale { color: var(--mist); font-size: var(--t-xs); }
-.rate-actions { flex-wrap: wrap; justify-content: flex-start; margin-top: .35rem; font-size: var(--t-sm); }
+.rate-guide { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .6rem; margin: 0; color: var(--silver); font-size: var(--t-xs); }
+.rate-clear { justify-self: start; margin-top: .35rem; font-size: var(--t-sm); }
+.rate[data-saving] .rate-clear { opacity: .7; }
 .badge-score { width: auto; padding-inline: .35rem; border-radius: 999px; color: var(--night); background: var(--silver-hi); font-size: var(--t-xs); font-weight: 700; }
 .badge-score[data-band='liked'] { background: var(--lamp); }
 .badge-score[data-band='loved'] { background: var(--love); }
 .calib-rate { width: min(100%, 24rem); }
-.calib-rate .rate-actions { justify-content: center; }
 
 /* ---------------------------------------------------------------- calibrage */
 .calib { display: grid; justify-items: center; text-align: center; padding-top: clamp(1rem, 3vh, 2rem); padding-bottom: 1.5rem;

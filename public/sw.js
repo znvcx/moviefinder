@@ -3,7 +3,7 @@
 //
 // L'interface passe d'abord par le réseau (une mise à jour du serveur se voit tout de suite) ;
 // la copie en cache ne sert que si le réseau manque. Les polices, elles, ne changent jamais.
-const CACHE = 'mf-shell-v4';
+const CACHE = 'mf-shell-v5';
 const SHELL = [
   './',
   'css/app.css',

@@ -501,7 +501,10 @@ test('affichage des notes : les commandes et badges affichent aussi un zéro', a
   const item = { media: 'movie', id: 129, ref: 'm129', title: 'Chihiro', mark: { seen: true, rating: 0 } };
   assert.match(marks(item), /data-rate-open="m129"[^>]+>\s*<b>0\/10<\/b>/);
   assert.match(poster(item), /class="badge badge-score"[^>]+>0\/10<\/span>/);
-  assert.match(titleRating(item), /type="range" min="0" max="10" step="1" value="0"/);
+  const control = titleRating(item);
+  assert.match(control, /type="range" min="0" max="10" step="1" value="0"/);
+  assert.match(control, /4 · Négatif[\s\S]*5 · Neutre[\s\S]*6 · Positif/);
+  assert.doesNotMatch(control, /type="submit"/);
 });
 
 test('sécurité : hachage scrypt, tryDecrypt, safeEqual, keyHint, mots de passe et SSRF', async () => {

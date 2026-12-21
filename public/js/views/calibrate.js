@@ -27,6 +27,7 @@ export async function render(el) {
   let count = 0;
   let refilling = false;
   let saving = false;
+  let unbindRating;
   const skipped = loadSkipped();
   const shown = new Set();
   el.innerHTML = `<div class="page calib">
@@ -68,6 +69,7 @@ export async function render(el) {
   }
 
   function paint() {
+    unbindRating?.();
     const top = queue.slice(0, 3);
     ratingBox.hidden = neutral.hidden = !top.length;
     if (!top.length) {
@@ -84,13 +86,13 @@ export async function render(el) {
       .reverse()
       .join('');
     if (top[0].backdrop) ambient(top[0].backdrop);
-    ratingBox.innerHTML = rateControl({ label: `Ta note pour « ${top[0].title} »`, submit: 'Valider' });
-    bindRating($('.rate', ratingBox), (note) => choose('rate', note));
+    ratingBox.innerHTML = rateControl({ label: `Ta note pour « ${top[0].title} »` });
+    unbindRating = bindRating($('.rate', ratingBox), (note) => choose('rate', note, top[0]), null, { advance: true });
   }
 
-  async function choose(choice, note) {
+  async function choose(choice, note, expected = queue[0]) {
     const t = queue[0];
-    if (!t || saving) return;
+    if (!t || t !== expected || saving) return;
     saving = true;
     for (const button of neutral.querySelectorAll('button')) button.disabled = true;
     try {
@@ -136,5 +138,8 @@ export async function render(el) {
   } catch (err) {
     deck.innerHTML = `<div class="deck-empty"><p>${esc(err.message)}</p></div>`;
   }
-  return () => document.removeEventListener('keydown', onKey);
+  return () => {
+    unbindRating?.();
+    document.removeEventListener('keydown', onKey);
+  };
 }
