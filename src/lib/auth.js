@@ -2,7 +2,7 @@ import { q, now, uuid } from '../db/index.js';
 import { config } from '../config.js';
 import { randomToken, sha256 } from './crypto.js';
 import { HttpError, cleanText } from './util.js';
-import { getSetting } from '../services/settings.js';
+import { getSetting, instanceKeysForNewAccount } from '../services/settings.js';
 
 const COOKIE = 'mf_sid';
 const TTL_MS = 30 * 24 * 3600 * 1000;
@@ -150,14 +150,15 @@ function ssoAccount(req, login) {
     if (q.one('SELECT 1 FROM users WHERE email = ?', addr)) addr = `${login}.${uuid().slice(0, 8)}@portail.invalid`;
     const role = admins.includes(login) ? 'admin' : 'user';
     const r = q.run(
-      "INSERT INTO users (uuid, email, name, password_hash, role, region, language, sso_user, last_seen_at) VALUES (?, ?, ?, '', ?, ?, ?, ?, datetime('now'))",
+      "INSERT INTO users (uuid, email, name, password_hash, role, region, language, sso_user, instance_keys, last_seen_at) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, datetime('now'))",
       uuid(),
       addr,
       name,
       role,
       getSetting('defaultRegion'),
       getSetting('defaultLanguage'),
-      login
+      login,
+      instanceKeysForNewAccount()
     );
     console.log(`[comptes] ${login} arrive par le portail${role === 'admin' ? ' (administrateur)' : ''}.`);
     u = q.one('SELECT * FROM users WHERE id = ?', r.lastInsertRowid);

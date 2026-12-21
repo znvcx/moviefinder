@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-21",
     "changes": [
+      "L'administration peut ouvrir les inscriptions en demandant à chacun sa propre clé IA, et choisir ensuite qui a accès aux clés de l'instance.",
       "Le curseur de notation garde sa largeur, indique ce que signifient les notes autour de 5 et enregistre ton choix automatiquement."
     ]
   },

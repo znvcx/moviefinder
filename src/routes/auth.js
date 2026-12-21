@@ -7,9 +7,9 @@ import { hashPassword, verifyPassword, needsRehash, safeEqual, sha256, randomTok
 import { createSession, destroySession, rateLimit, requireAuth } from '../lib/auth.js';
 import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
-import { getSetting, tmdbStatus, publicConfig, getConfigVersion } from '../services/settings.js';
+import { getSetting, tmdbStatus, publicConfig, getConfigVersion, instanceKeysForNewAccount } from '../services/settings.js';
 import { userLimits } from '../services/limits.js';
-import { enginesFor, usedToday, listEngines } from '../services/engines.js';
+import { enginesFor, usedToday, listEngines, hasInstanceAccess, canUseOwnKeys } from '../services/engines.js';
 
 export const router = Router();
 
@@ -27,7 +27,7 @@ export const userProviders = (u) => (jsonParse(u?.providers, []) || []).filter((
 export function mePayload(userId) {
   const u = q.one('SELECT * FROM users WHERE id = ?', userId);
   const engines = enginesFor(u);
-  const own = getSetting('userKeys') ? listEngines(u.id).length > 0 : false;
+  const own = canUseOwnKeys(u) ? listEngines(u.id).length > 0 : false;
   const quota = getSetting('dailyQuota');
   const counts = q.one(
     `SELECT SUM(seen) AS seen, SUM(rating IS NOT NULL) AS rated, SUM(watchlist) AS watchlist, SUM(rating >= ${LOVED}) AS loved FROM marks WHERE user_id = ?`,
@@ -58,12 +58,14 @@ export function mePayload(userId) {
       available: engines.chain.length > 0,
       own,
       reason: engines.reason,
-      quota: !own && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null,
+      // Faux : ce compte ne peut utiliser que sa propre clé.
+      instanceKeys: hasInstanceAccess(u),
+      quota: !own && hasInstanceAccess(u) && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null,
     },
     counts: { seen: counts.seen || 0, rated: counts.rated || 0, watchlist: counts.watchlist || 0, loved: counts.loved || 0 },
     instance: {
       name: getSetting('instanceName'),
-      userKeys: !!getSetting('userKeys'),
+      userKeys: canUseOwnKeys(u),
       tmdb: tmdbStatus().configured,
       portal: u.sso_user ? config.sso.portal || null : null,
       configVersion: getConfigVersion(),
@@ -82,7 +84,7 @@ router.post('/register', (req, res) => {
   // Sans code configuré (installation locale), le tout premier compte devient administrateur.
   const firstUser = !q.one('SELECT 1 FROM users LIMIT 1');
   const becomesAdmin = noAdmin && (codeOk || (!config.setupCode && firstUser));
-  if (!getSetting('allowRegistration') && !becomesAdmin) throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
+  if (getSetting('registrationMode') === 'closed' && !becomesAdmin) throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
 
   const email = cleanText(req.body.email, 254).toLowerCase();
   const name = cleanText(req.body.name, 40);
@@ -96,14 +98,15 @@ router.post('/register', (req, res) => {
   const region = validRegion(req.body.region) || getSetting('defaultRegion');
   const language = getSetting('defaultLanguage');
   const r = q.run(
-    "INSERT INTO users (uuid, email, name, password_hash, role, region, language, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))",
+    "INSERT INTO users (uuid, email, name, password_hash, role, region, language, instance_keys, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))",
     uuid(),
     email,
     name,
     hashPassword(password),
     becomesAdmin ? 'admin' : 'user',
     region,
-    language
+    language,
+    instanceKeysForNewAccount()
   );
   if (becomesAdmin) console.log(`[comptes] ${email} est administrateur de l'instance.`);
   createSession(res, r.lastInsertRowid);

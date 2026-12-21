@@ -11,6 +11,7 @@ import {
   LEGACY_KEYS,
   REDACTED_MARKER,
   validateSettingValue,
+  modernizePatch,
   clientSchema,
 } from './config-schema.js';
 
@@ -89,6 +90,9 @@ export function setSetting(name, value) {
   invalidateConfigCache();
 }
 
+/** Droit d'un nouveau compte aux moteurs IA de l'instance, selon le mode d'inscription (1 ou 0). */
+export const instanceKeysForNewAccount = () => (getSetting('registrationMode') === 'own_keys' ? 0 : 1);
+
 /** Compatibilité : renvoie les 7 réglages historiques attendus par l'ancienne API /admin. */
 export const allSettings = () => Object.fromEntries(LEGACY_KEYS.map((k) => [k, getSetting(k)]));
 
@@ -145,7 +149,7 @@ export function validatePatch(patch, { ignoreUnknown = false } = {}) {
   }
   const c = loadCache();
   const changes = [];
-  for (const [key, raw] of Object.entries(patch)) {
+  for (const [key, raw] of Object.entries(modernizePatch(patch))) {
     const def = SCHEMA_MAP.get(key);
     if (!def) {
       if (ignoreUnknown) {
@@ -277,11 +281,12 @@ export function rollbackAudit(auditId, userId) {
     throw err;
   }
   const diff = jsonParse(row.diff, []);
+  const before = modernizePatch(Object.fromEntries(diff.map((ch) => [ch.key, ch.from])));
   const patch = {};
-  for (const ch of diff) {
-    const def = SCHEMA_MAP.get(ch.key);
+  for (const [key, value] of Object.entries(before)) {
+    const def = SCHEMA_MAP.get(key);
     if (!def || def.secret) continue;
-    patch[ch.key] = ch.from;
+    patch[key] = value;
   }
   return updateSettings(patch, userId, { action: 'rollback', summary: `Retour avant l’entrée #${row.id}` });
 }

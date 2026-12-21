@@ -57,7 +57,8 @@ router.patch('/settings', (req, res) => {
   const b = req.body;
   const patch = {};
   if (b.instanceName !== undefined) patch.instanceName = cleanText(b.instanceName, 40) || 'MovieFinder';
-  if (b.allowRegistration !== undefined) patch.allowRegistration = !!b.allowRegistration;
+  if (b.allowRegistration !== undefined) patch.registrationMode = b.allowRegistration ? 'open' : 'closed';
+  if (b.registrationMode !== undefined) patch.registrationMode = b.registrationMode;
   if (b.userKeys !== undefined) patch.userKeys = !!b.userKeys;
   if (b.dailyQuota !== undefined) patch.dailyQuota = clamp(Math.round(Number(b.dailyQuota) || 0), 0, 10_000);
   if (b.monthlyBudget !== undefined) patch.monthlyBudget = clamp(Number(b.monthlyBudget) || 0, 0, 100_000);
@@ -202,7 +203,8 @@ router.get('/users', (req, res) => {
   const rows = q.all(
     `SELECT u.*, (SELECT COUNT(*) FROM searches s WHERE s.user_id = u.id) AS searches,
             (SELECT COUNT(*) FROM marks m WHERE m.user_id = u.id) AS marks,
-            (SELECT COUNT(*) FROM searches s WHERE s.user_id = u.id AND s.instance_ai = 1 AND s.created_at >= date('now')) AS today
+            (SELECT COUNT(*) FROM searches s WHERE s.user_id = u.id AND s.instance_ai = 1 AND s.created_at >= date('now')) AS today,
+            EXISTS (SELECT 1 FROM ai_engines e WHERE e.user_id = u.id) AS own_key
      FROM users u WHERE (? = '' OR u.email LIKE '%' || ? || '%' OR u.name LIKE '%' || ? || '%')
      ORDER BY u.created_at DESC LIMIT 300`,
     search,
@@ -222,6 +224,8 @@ router.get('/users', (req, res) => {
       marks: u.marks,
       today: u.today,
       maxAge: u.max_age ?? null,
+      instanceKeys: !!u.instance_keys,
+      ownKey: !!u.own_key,
       sso: u.sso_user || null,
       self: u.id === req.user.id,
     })),
@@ -247,6 +251,11 @@ router.patch('/users/:id', (req, res) => {
     q.run('UPDATE users SET disabled = ? WHERE id = ?', req.body.disabled ? 1 : 0, u.id);
     if (req.body.disabled) q.run('DELETE FROM sessions WHERE user_id = ?', u.id);
     console.log(`[admin] #${req.user.id} : compte #${u.id} ${req.body.disabled ? 'suspendu' : 'réactivé'}.`);
+  }
+  if (req.body.instanceKeys !== undefined) {
+    if (typeof req.body.instanceKeys !== 'boolean') throw new HttpError(400, 'Valeur invalide.');
+    q.run('UPDATE users SET instance_keys = ? WHERE id = ?', req.body.instanceKeys, u.id);
+    console.log(`[admin] #${req.user.id} : compte #${u.id} ${req.body.instanceKeys ? 'a accès aux' : "n'a plus accès aux"} clés IA de l'instance.`);
   }
   if (req.body.maxAge !== undefined) {
     const age = req.body.maxAge === null ? null : Number(req.body.maxAge);

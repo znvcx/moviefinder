@@ -38,7 +38,7 @@ Le profil de goût (`taste.js`) agrège les avis en affinités normalisées par 
 
 ## Moteurs IA
 
-`services/engines.js` choisit la chaîne de moteurs : ceux de la personne (si l'instance l'autorise), sinon ceux de l'instance tant que le quota du jour et le budget du mois le permettent. `callChain` essaie le moteur par défaut puis les suivants. Chaque appel est compté (jetons, coût estimé d'après `llm/pricing.js`).
+`services/engines.js` choisit la chaîne de moteurs : ceux de la personne (si l'instance l'autorise), sinon ceux de l'instance si son compte y a droit (`users.instance_keys`, fixé à l'inscription selon `registrationMode`, modifiable dans « Comptes ») et tant que le quota du jour et le budget du mois le permettent. `callChain` essaie le moteur par défaut puis les suivants. Chaque appel est compté (jetons, coût estimé d'après `llm/pricing.js`).
 
 `llm/models.js` demande au fournisseur les modèles qu'une clé permet d'utiliser. `llm/pricing.js` lit leurs tarifs dans le catalogue public d'OpenRouter (une fois par jour, gardé dans `DATA_DIR/prices.json`), avec une grille intégrée en secours ; un tarif saisi à la main passe devant.
 

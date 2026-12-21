@@ -41,6 +41,7 @@ export async function render(root) {
           <label class="field"><span>Adresse e-mail</span><input name="email" type="email" autocomplete="email" required></label>
           <label class="field"><span>Mot de passe</span><input name="password" type="password" autocomplete="current-password" required minlength="10"><small data-only="register">10 caractères au moins.</small></label>
           ${setup?.codeRequired ? `<label class="field" data-only="register"><span>Code d'installation</span><input name="setupCode" autocomplete="off" spellcheck="false"></label>` : ''}
+          ${about.ownKeys && !setup ? '<p class="muted small" data-only="register">Ici, les fonctions IA demandent ta propre clé, à ajouter ensuite dans tes réglages. Sans clé, la recherche fonctionne en mode simple.</p>' : ''}
           <p class="form-error" role="alert" hidden></p>
           <button class="btn btn-lamp btn-block" type="submit"></button>
           ${!canRegister ? '<p class="muted small">Les inscriptions sont fermées sur cette instance.</p>' : ''}

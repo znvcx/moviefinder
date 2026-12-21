@@ -32,6 +32,8 @@ function engineLine() {
     ? ai.own
       ? 'En ce moment, tes recherches passent par le moteur IA réglé avec ta propre clé.'
       : 'En ce moment, tes recherches passent par le moteur IA de cette instance.'
+    : ai.reason === 'own_key'
+      ? 'En ce moment, tes recherches sont analysées ici, sans rien envoyer à une IA : ton compte demande ta propre clé pour l’utiliser.'
     : ai.reason === 'none'
       ? 'En ce moment, aucun moteur IA n’est branché : tes recherches sont analysées ici, sans rien envoyer à une IA.'
       : 'La limite d’usage de l’IA est atteinte : pour le moment, tes recherches sont analysées ici, sans rien envoyer à une IA.';

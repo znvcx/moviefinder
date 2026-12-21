@@ -79,7 +79,9 @@ api.get('/about', (_req, res) => {
   res.json({
     version: pkg.version,
     name: getSetting('instanceName'),
-    registration: getSetting('allowRegistration'),
+    registration: getSetting('registrationMode') !== 'closed',
+    // Inscription possible, mais l'IA demandera une clé personnelle.
+    ownKeys: getSetting('registrationMode') === 'own_keys',
     // Pas encore d'administrateur : le formulaire d'inscription propose le code d'installation.
     setup: noAdmin ? { codeRequired: !!config.setupCode, firstUser: !q.one('SELECT 1 FROM users LIMIT 1') } : null,
     tmdb: tmdbStatus().configured,

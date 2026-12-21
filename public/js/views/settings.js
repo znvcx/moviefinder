@@ -87,7 +87,7 @@ export async function render(el) {
       me.instance.userKeys
         ? `<section class="panel">
       <h2>Ma propre clé IA</h2>
-      <p class="muted">Facultatif. Avec ta propre clé (OpenAI, Anthropic, Gemini, Mistral…), tes recherches passent par ton compte chez le fournisseur, sans limite quotidienne. Sinon, ${me.ai.available || me.ai.reason !== 'none' ? "les moteurs de l'instance sont utilisés." : "la recherche fonctionne en mode simple (l'instance n'a pas de moteur IA)."}</p>
+      <p class="muted">${me.ai.instanceKeys ? 'Facultatif.' : "Ton compte n'utilise pas les moteurs IA de l'instance."} Avec ta propre clé (OpenAI, Anthropic, Gemini, Mistral…), tes recherches passent par ton compte chez le fournisseur, sans limite quotidienne. Sinon, ${!me.ai.instanceKeys ? 'la recherche fonctionne en mode simple (sans IA).' : me.ai.available || me.ai.reason !== 'none' ? "les moteurs de l'instance sont utilisés." : "la recherche fonctionne en mode simple (l'instance n'a pas de moteur IA)."}</p>
       <div data-engines></div>
     </section>`
         : ''

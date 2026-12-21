@@ -55,7 +55,7 @@ export async function render(el) {
 
       <section class="panel">
         <h2>Moteurs IA de l'instance</h2>
-        <p class="muted">Ils servent à toutes les personnes inscrites qui n'ont pas leur propre clé. Plusieurs moteurs : le moteur par défaut d'abord, les autres prennent le relais en cas de panne. Une recherche fait deux appels (comprendre la demande, puis choisir et argumenter).</p>
+        <p class="muted">Ils servent à toutes les personnes inscrites qui n'ont pas leur propre clé, sauf celles à qui tu retires ce droit dans « Comptes ». Plusieurs moteurs : le moteur par défaut d'abord, les autres prennent le relais en cas de panne. Une recherche fait deux appels (comprendre la demande, puis choisir et argumenter).</p>
         <div data-engines></div>
       </section>
     </div>
@@ -73,6 +73,7 @@ export async function render(el) {
         <h2>Comptes</h2>
         ${data.env.sso ? '<p class="muted small">La connexion par le portail est active : les personnes du portail ont un compte dès leur première visite. Les comptes classiques (adresse et mot de passe) fonctionnent toujours.</p>' : ''}
         <p class="muted small">Le contrôle parental filtre toutes les listes, fiches et recherches selon l'âge choisi ; les titres sans classification ne sont montrés que s'ils relèvent de l'animation ou du familial.</p>
+        <p class="muted small">Clés IA : tu choisis pour chaque membre s'il peut utiliser celles de l'instance. Une clé personnelle, si elle existe, sert toujours en premier.</p>
         <label class="field"><span class="sr">Chercher un compte</span><input type="search" data-user-q placeholder="Chercher par nom ou adresse"></label>
         <div data-users></div>
       </section>
@@ -147,7 +148,8 @@ export async function render(el) {
         <td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td>
         <td><small>${u.searches} recherches, ${u.marks} avis${u.lastSeenAt ? `, vu ${timeAgo(u.lastSeenAt)}` : ''}</small></td>
         <td>${u.role === 'admin' ? 'Admin' : 'Membre'}${u.disabled ? ' (suspendu)' : ''}${u.sso ? `<small>Portail : ${esc(u.sso)}</small>` : ''}
-          ${u.self || u.role === 'admin' ? '' : `<label class="users-age"><span class="sr">Contrôle parental de ${esc(u.name)}</span><select data-age>${AGES.map(([v, l]) => `<option value="${v}" ${String(u.maxAge ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}</td>
+          ${u.self || u.role === 'admin' ? '' : `<label class="users-age"><span class="sr">Contrôle parental de ${esc(u.name)}</span><select data-age>${AGES.map(([v, l]) => `<option value="${v}" ${String(u.maxAge ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="users-age"><span class="sr">Clés IA de ${esc(u.name)}</span><select data-keys><option value="1" ${u.instanceKeys ? 'selected' : ''}>Clés de l'instance autorisées</option><option value="0" ${u.instanceKeys ? '' : 'selected'}>Clé personnelle seulement</option></select></label>`}${u.ownKey ? '<small>A sa propre clé IA</small>' : ''}</td>
         <td><div class="users-actions">${
           u.self
             ? '<small class="muted">Toi</small>'
@@ -184,6 +186,20 @@ export async function render(el) {
     }
   });
   usersBox.addEventListener('change', async (e) => {
+    const keys = e.target.closest('[data-keys]');
+    if (keys) {
+      keys.disabled = true;
+      try {
+        await api.patch(`/admin/users/${keys.closest('[data-id]').dataset.id}`, { instanceKeys: keys.value === '1' });
+        toast(keys.value === '1' ? "Ce compte peut utiliser les clés IA de l'instance." : 'Ce compte ne peut plus utiliser que sa propre clé IA.');
+      } catch (err) {
+        toastError(err);
+        loadUsers($('[data-user-q]', el).value);
+      } finally {
+        keys.disabled = false;
+      }
+      return;
+    }
     const sel = e.target.closest('[data-age]');
     if (!sel) return;
     sel.disabled = true;

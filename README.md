@@ -34,7 +34,7 @@ Application web auto-hébergeable, multi-utilisateurs, avec ta propre clé d'IA 
 - **Contrôle parental** : un compte peut être limité à un âge (classifications du pays du compte), partout dans l'application.
 - **Portail YunoHost** : connexion sans mot de passe pour les personnes du portail, à côté des comptes classiques.
 - **Mon compte** : prénom, adresse e-mail, mot de passe, pays, langue, plateformes, appareils connectés ; export de toutes ses données et suppression du compte.
-- **Administration** : clé TMDB, moteurs IA de l'instance (avec relais en cas de panne), quota quotidien par personne, budget mensuel, consommation par mois et par personne, inscriptions ouvertes ou fermées, gestion des comptes, liens de mot de passe oublié, sauvegarde et restauration de la base.
+- **Administration** : clé TMDB, moteurs IA de l'instance (avec relais en cas de panne), quota quotidien par personne, budget mensuel, consommation par mois et par personne, inscriptions fermées, ouvertes, ou ouvertes avec clé IA personnelle, accès de chaque compte aux clés IA de l'instance, gestion des comptes, liens de mot de passe oublié, sauvegarde et restauration de la base.
 
 ## Comment la recherche fonctionne
 

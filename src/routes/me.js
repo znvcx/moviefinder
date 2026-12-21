@@ -5,8 +5,7 @@ import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { hashPassword, verifyPassword } from '../lib/crypto.js';
 import { destroySession, revokeOtherSessions, rateLimit, createSession, currentSessionHash } from '../lib/auth.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
-import { getSetting } from '../services/settings.js';
-import { availableModels, listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine } from '../services/engines.js';
+import { availableModels, listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, canUseOwnKeys } from '../services/engines.js';
 import { PROVIDERS } from '../llm/index.js';
 import { mePayload, validRegion, validLanguage } from './auth.js';
 import { readFiles, runImport, MAX_ENTRIES } from '../services/import.js';
@@ -254,8 +253,8 @@ router.post('/import', async (req, res) => {
 
 // ---------------------------------------------------------------- moteurs IA personnels
 
-function requireUserKeys(_req, _res, next) {
-  if (!getSetting('userKeys')) throw new HttpError(403, "Cette instance n'autorise pas les clés IA personnelles.");
+function requireUserKeys(req, _res, next) {
+  if (!canUseOwnKeys(req.user)) throw new HttpError(403, "Cette instance n'autorise pas les clés IA personnelles.");
   next();
 }
 

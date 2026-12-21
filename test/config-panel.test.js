@@ -34,8 +34,10 @@ test('validation du schéma : types, plages, couleurs, URLs et listes', () => {
   );
 
   assert.deepEqual(validateSettingValue(SCHEMA_MAP.get('integrations.webhookSecret'), REDACTED_MARKER), { ok: true, skip: true });
-  assert.equal(validateSettingValue(SCHEMA_MAP.get('allowRegistration'), 'true').ok, false);
-  assert.deepEqual(validateSettingValue(SCHEMA_MAP.get('allowRegistration'), false), { ok: true, value: false });
+  assert.equal(validateSettingValue(SCHEMA_MAP.get('userKeys'), 'true').ok, false);
+  assert.deepEqual(validateSettingValue(SCHEMA_MAP.get('userKeys'), false), { ok: true, value: false });
+  assert.equal(validateSettingValue(SCHEMA_MAP.get('registrationMode'), 'autre').ok, false);
+  assert.equal(validateSettingValue(SCHEMA_MAP.get('registrationMode'), 'own_keys').ok, true);
 });
 
 test('fallback sur la valeur par défaut si la base contient une donnée corrompue', () => {

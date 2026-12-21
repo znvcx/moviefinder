@@ -201,18 +201,25 @@ export const usedToday = (userId) =>
 
 export const instanceSpendThisMonth = () => q.one("SELECT COALESCE(SUM(cost), 0) AS c FROM usage WHERE instance_ai = 1 AND created_at >= date('now', 'start of month')").c;
 
+/** Droit aux moteurs de l'instance : réglé par compte dans l'administration, toujours acquis aux administrateurs. */
+export const hasInstanceAccess = (user) => user.role === 'admin' || !!user.instance_keys;
+
+/** Clés personnelles : si l'instance les autorise, et toujours pour qui n'a pas accès aux siennes. */
+export const canUseOwnKeys = (user) => (!!getSetting('userKeys') || !hasInstanceAccess(user));
+
 /**
  * Moteurs à essayer, dans l'ordre, pour une personne : les siens d'abord (si l'instance le permet),
- * puis ceux de l'instance tant que son quota du jour et le budget du mois le permettent.
+ * puis ceux de l'instance si son compte y a droit, tant que son quota du jour et le budget du mois le permettent.
  * Renvoie { chain, instance, reason } ; chain vide = mode sans IA (reason dit pourquoi).
  */
 export function enginesFor(user) {
   const ready = (rows) => rows.map(toAI).filter((a) => a.apiKey || a.provider === 'openai_compatible');
   const sortOk = (rows) => [...rows].sort((a, b) => (a.status === 'ok' ? 0 : 1) - (b.status === 'ok' ? 0 : 1));
-  if (getSetting('userKeys')) {
+  if (canUseOwnKeys(user)) {
     const own = ready(sortOk(listEngines(user.id)));
     if (own.length) return { chain: own, instance: false, reason: null };
   }
+  if (!hasInstanceAccess(user)) return { chain: [], instance: false, reason: 'own_key' };
   const shared = ready(sortOk(listEngines(null)));
   if (!shared.length) return { chain: [], instance: true, reason: 'none' };
   if (user.role !== 'admin') {

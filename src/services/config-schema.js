@@ -184,12 +184,17 @@ export const CONFIG_SCHEMA = [
 
   // ---------------------------------------------------------------- Fonctionnalités / Feature Flags
   {
-    key: 'allowRegistration',
+    key: 'registrationMode',
     domain: 'features',
-    type: 'boolean',
-    label: 'Inscriptions ouvertes',
-    description: 'Autorise n’importe qui à créer un compte sans intervention d’un administrateur.',
-    default: config.allowRegistration,
+    type: 'select',
+    label: 'Inscriptions',
+    description: 'S’applique aux nouveaux comptes. Avec « clé IA personnelle », on peut s’inscrire mais pas utiliser les moteurs IA de l’instance. Ce droit se change ensuite pour chaque personne dans « Comptes ».',
+    default: config.allowRegistration ? 'open' : 'closed',
+    options: [
+      ['open', 'Ouvertes'],
+      ['own_keys', 'Ouvertes, clé IA personnelle'],
+      ['closed', 'Fermées'],
+    ],
     public: true,
   },
   {
@@ -197,7 +202,7 @@ export const CONFIG_SCHEMA = [
     domain: 'features',
     type: 'boolean',
     label: 'Clés IA personnelles autorisées',
-    description: 'Permet à chaque personne de brancher sa propre clé IA (sans quota quotidien de l’instance).',
+    description: 'Permet à chaque personne de brancher sa propre clé IA, prioritaire et sans quota quotidien. Les comptes sans accès aux clés de l’instance peuvent toujours le faire.',
     default: true,
     public: true,
   },
@@ -556,8 +561,15 @@ export const CONFIG_SCHEMA = [
 ];
 
 export const SCHEMA_MAP = new Map(CONFIG_SCHEMA.map((d) => [d.key, d]));
-export const LEGACY_KEYS = ['instanceName', 'allowRegistration', 'dailyQuota', 'userKeys', 'defaultRegion', 'defaultLanguage', 'monthlyBudget'];
+export const LEGACY_KEYS = ['instanceName', 'registrationMode', 'dailyQuota', 'userKeys', 'defaultRegion', 'defaultLanguage', 'monthlyBudget'];
 export const REDACTED_MARKER = '__REDACTED__';
+
+/** Ancien réglage « allowRegistration » (oui ou non) : encore présent dans les exports et l'historique d'avant les trois modes. */
+export function modernizePatch(patch) {
+  if (typeof patch?.allowRegistration !== 'boolean') return patch;
+  const { allowRegistration, ...rest } = patch;
+  return { registrationMode: allowRegistration ? 'open' : 'closed', ...rest };
+}
 
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 

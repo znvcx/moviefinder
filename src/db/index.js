@@ -57,6 +57,10 @@ function applyMigrations(conn) {
   addColumn(conn, 'users', 'alerts_checked_at', 'TEXT');
   addColumn(conn, 'list_items', 'position', 'INTEGER');
   addColumn(conn, 'list_items', 'note', "TEXT NOT NULL DEFAULT ''");
+  addColumn(conn, 'users', 'instance_keys', 'INTEGER NOT NULL DEFAULT 1');
+  // Inscriptions : l'ancien réglage oui ou non devient un choix à trois modes.
+  conn.exec(`INSERT OR IGNORE INTO settings (key, value) SELECT 'registrationMode', CASE value WHEN 'false' THEN '"closed"' ELSE '"open"' END FROM settings WHERE key = 'allowRegistration';
+    DELETE FROM settings WHERE key = 'allowRegistration';`);
 }
 
 /** Contrôle qu'une sauvegarde SQLite est intègre, compatible avec le schéma attendu et initialisable. */

@@ -15,7 +15,7 @@ export const CLIENT_DEFAULTS = {
   'content.searchPlaceholder': 'Une romance coréenne récente et originale, où deux amis d’enfance se retrouvent des années plus tard…',
   'content.footerNotice': '',
   'content.moodSuggestions': [],
-  allowRegistration: true,
+  registrationMode: 'open',
   userKeys: true,
   'features.enableTonight': true,
   'features.enableJournal': true,
