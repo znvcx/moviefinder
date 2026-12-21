@@ -1,3 +1,4 @@
+import { LOVED } from '../../public/js/score.js';
 // Alertes dans l'application : sortie d'un titre attendu, arrivée sur une plateforme, nouvelle saison.
 // Elles sont calculées à la visite, au plus toutes les six heures, en comparant avec le dernier état connu.
 import { q, now, tx } from '../db/index.js';
@@ -33,7 +34,7 @@ export async function refreshAlerts(user) {
   q.run('UPDATE users SET alerts_checked_at = ? WHERE id = ?', now(), user.id);
   const followed = q.all(
     `SELECT media, tmdb_id FROM (
-       SELECT media, tmdb_id, updated_at FROM marks WHERE user_id = ? AND (watchlist = 1 OR (media = 'tv' AND rating = 2))
+       SELECT media, tmdb_id, updated_at FROM marks WHERE user_id = ? AND (watchlist = 1 OR (media = 'tv' AND rating >= ${LOVED}))
        UNION SELECT 'tv', tmdb_id, updated_at FROM progress WHERE user_id = ? AND state <> 'dropped'
      ) GROUP BY media, tmdb_id ORDER BY MAX(updated_at) DESC LIMIT 80`,
     user.id,

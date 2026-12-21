@@ -1,14 +1,14 @@
-// Premiers pas : on touche les titres vus et aimés dans une grille d'affiches connues.
-// Un toucher = aimé, un deuxième = coup de cœur, un troisième = on retire.
+// Premiers pas : on note les titres déjà vus dans une grille d'affiches connues.
 import { api } from '../api.js';
 import { state, go } from '../state.js';
 import { esc, img, icon, $, years, debounce, toast, toastError } from '../ui.js';
+import { openRating } from '../rate.js';
+import { band, LOVED } from '../score.js';
 
 const GOAL = 5;
-const NEXT = { undefined: 1, 1: 2, 2: undefined };
 
 export async function render(el) {
-  const picks = new Map(); // ref → 1 (aimé) | 2 (coup de cœur)
+  const picks = new Map();
   const known = new Set();
   let page = 0;
   let busy = false;
@@ -17,7 +17,7 @@ export async function render(el) {
   el.innerHTML = `<div class="page welcome">
     <header class="welcome-head">
       <h1 class="h-page">${first ? `${esc(first)}, qu'as-tu aimé ?` : "Qu'as-tu aimé ?"}</h1>
-      <p class="lede">Touche les films et séries que tu as vus et aimés. Touche une deuxième fois pour un coup de cœur. Cinq titres suffisent pour que tes premières suggestions visent juste.</p>
+      <p class="lede">Choisis des films et séries que tu as vus, puis note-les de 0 à 10. Cinq titres suffisent pour commencer à personnaliser tes suggestions.</p>
       <label class="welcome-search">${icon('search')}<input type="search" placeholder="Un autre titre en tête ? Cherche-le" autocomplete="off" aria-label="Chercher un film ou une série"><div class="welcome-found" role="listbox" hidden></div></label>
     </header>
     <ul class="wl-grid" aria-label="Titres à choisir"></ul>
@@ -38,9 +38,9 @@ export async function render(el) {
   const status = $('[data-status]', el);
   const save = $('[data-save]', el);
 
-  const tile = (t, rating) => `<li><button type="button" class="wl-tile" data-ref="${esc(t.ref)}" ${rating ? `data-r="${rating}"` : ''} aria-pressed="${rating ? 'true' : 'false'}" aria-label="${esc(`${t.title}, ${years(t)}`)}">
+  const tile = (t) => `<li><button type="button" class="wl-tile" data-ref="${esc(t.ref)}" data-title="${esc(t.title)}" aria-haspopup="dialog" aria-label="${esc(`${t.title}, ${years(t)}`)}">
       <img src="${img(t.poster, 'w342')}" alt="" loading="lazy" draggable="false">
-      <span class="wl-badge" aria-hidden="true"><span class="wl-like">${icon('up')}</span><span class="wl-love">${icon('hearted')}</span></span>
+      <span class="wl-badge"></span>
       <span class="wl-cap"><b>${esc(t.title)}</b><small>${esc(years(t))}${t.media === 'tv' ? ', série' : ''}</small></span>
     </button></li>`;
 
@@ -65,7 +65,7 @@ export async function render(el) {
 
   function refresh() {
     const n = picks.size;
-    const loved = [...picks.values()].filter((r) => r === 2).length;
+    const loved = [...picks.values()].filter((r) => r >= LOVED).length;
     el.querySelectorAll('.welcome-dots i').forEach((d, i) => d.classList.toggle('on', i < n));
     status.textContent =
       n === 0 ? 'Aucun titre choisi pour le moment.' : n < GOAL ? `${n} titre${n > 1 ? 's' : ''}, encore ${GOAL - n} pour un bon départ.` : `${n} titres${loved ? `, dont ${loved} coup${loved > 1 ? 's' : ''} de cœur` : ''}. Parfait, continue si tu veux.`;
@@ -90,27 +90,29 @@ export async function render(el) {
     btn.disabled = false;
   }
 
-  function toggle(btn) {
+  function chooseRating(btn) {
     const ref = btn.dataset.ref;
-    const next = NEXT[picks.get(ref)];
-    if (next) picks.set(ref, next);
-    else picks.delete(ref);
-    if (next) btn.dataset.r = String(next);
-    else delete btn.dataset.r;
-    btn.setAttribute('aria-pressed', next ? 'true' : 'false');
-    btn.classList.remove('pop');
-    void btn.offsetWidth;
-    if (next) btn.classList.add('pop');
-    refresh();
+    openRating(btn.dataset.title, picks.get(ref) ?? null, (note) => {
+      if (note == null) {
+        picks.delete(ref);
+        delete btn.dataset.r;
+      } else {
+        picks.set(ref, note);
+        btn.dataset.r = band(note);
+      }
+      $('.wl-badge', btn).textContent = note == null ? '' : `${note}/10`;
+      btn.setAttribute('aria-label', note == null ? btn.dataset.title : `${btn.dataset.title}, ${note} sur 10`);
+      refresh();
+    }, () => btn);
   }
 
   grid.addEventListener('click', (e) => {
     const b = e.target.closest('.wl-tile');
-    if (b) toggle(b);
+    if (b) chooseRating(b);
   });
   $('[data-more]', el).addEventListener('click', more);
 
-  // Recherche : le titre trouvé rejoint la grille en tête, déjà choisi.
+  // Recherche : le titre trouvé rejoint la grille en tête.
   const input = $('.welcome-search input', el);
   const found = $('.welcome-found', el);
   let results = [];
@@ -142,15 +144,14 @@ export async function render(el) {
     found.hidden = true;
     const existing = grid.querySelector(`.wl-tile[data-ref="${CSS.escape(t.ref)}"]`);
     if (existing) {
-      if (!picks.has(t.ref)) toggle(existing);
       existing.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      chooseRating(existing);
       return;
     }
     known.add(t.ref);
     grid.insertAdjacentHTML('afterbegin', tile(t));
-    toggle(grid.querySelector('.wl-tile'));
     fit();
-    input.focus();
+    chooseRating(grid.querySelector('.wl-tile'));
   });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') found.hidden = true;
@@ -160,10 +161,9 @@ export async function render(el) {
     busy = true;
     refresh();
     save.textContent = 'Création…';
-    const liked = [...picks].filter(([, r]) => r === 1).map(([ref]) => ref);
-    const loved = [...picks].filter(([, r]) => r === 2).map(([ref]) => ref);
+    const rated = [...picks].map(([ref, rating]) => ({ ref, rating }));
     try {
-      const { saved, me } = await api.post('/welcome', { liked, loved });
+      const { saved, me } = await api.post('/welcome', { rated });
       state.me = me;
       toast(`Profil créé à partir de ${saved} titre${saved > 1 ? 's' : ''}. Voici tes premières suggestions.`, { kind: 'ok' });
       go('#/');

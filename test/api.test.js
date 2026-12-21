@@ -230,8 +230,8 @@ test("recherche IA : titres inventés écartés, contraintes appliquées, unique
 test('avis : un coup de cœur nourrit le profil et ne revient plus dans les résultats', async () => {
   const s1 = done((await member('POST', '/search', { prompt: 'Une romance coréenne récente' })).data).search;
   const first = s1.items[0];
-  const m = await member('PUT', `/marks/${first.media}/${first.id}`, { rating: 2 });
-  assert.deepEqual(m.data.mark, { seen: true, rating: 2, watchlist: false, hidden: false });
+  const m = await member('PUT', `/marks/${first.media}/${first.id}`, { rating: 9 });
+  assert.deepEqual(m.data.mark, { seen: true, rating: 9, watchlist: false, hidden: false });
   const s2 = done((await member('POST', '/search', { prompt: 'Une romance coréenne récente' })).data).search;
   assert.ok(!s2.items.some((i) => i.ref === first.ref), 'le titre déjà vu est écarté');
   const lib = await member('GET', '/library?list=loved');
@@ -240,6 +240,33 @@ test('avis : un coup de cœur nourrit le profil et ne revient plus dans les rés
   assert.ok(taste.data.genres.some((g) => g.key === 'romance' && g.value > 0));
   const home = await member('GET', '/home');
   assert.ok(home.data.rows.some((r) => r.id === 'trending'));
+});
+
+test('notes : les bornes sont de vrais avis et seul null retire la note', async () => {
+  const u = ssoClient('numeric-ratings');
+  for (const rating of [-1, 11, 3.5, '8']) {
+    assert.equal((await u('PUT', '/marks/movie/129', { rating })).status, 400);
+  }
+  await u('PUT', '/marks/movie/129', { watchlist: true });
+  const zero = await u('PUT', '/marks/movie/129', { rating: 0 });
+  assert.deepEqual(zero.data.mark, { seen: true, rating: 0, watchlist: false, hidden: false });
+  assert.equal((await u('GET', '/library?list=disliked')).data.items[0].mark.rating, 0);
+  const negative = (await u('GET', '/taste')).data.genres;
+  assert.ok(negative.some((g) => g.value < 0));
+  await u('PUT', '/marks/movie/129', { rating: 5 });
+  const neutral = (await u('GET', '/taste')).data;
+  assert.equal(neutral.rated, 1);
+  assert.deepEqual(neutral.genres, []);
+  await u('PUT', '/marks/movie/129', { rating: 6 });
+  const mild = (await u('GET', '/taste')).data.genres[0].value;
+  await u('PUT', '/marks/movie/129', { rating: 10 });
+  assert.ok((await u('GET', '/taste')).data.genres[0].value > mild);
+  const exported = (await u('GET', '/me/export')).data;
+  assert.equal(exported.ratingScale, 10);
+  assert.equal(exported.marks[0].rating, 10);
+  const clear = await u('PUT', '/marks/movie/129', { rating: null });
+  assert.equal(clear.data.mark.rating, null);
+  assert.equal(clear.data.mark.seen, true);
 });
 
 test('affiner : le fil garde les demandes précédentes et ne reprend pas les titres déjà montrés', async () => {
@@ -314,7 +341,7 @@ test('premiers pas : une grille de titres connus, puis les choix deviennent des 
   assert.ok(grid.data.items.some((t) => t.media === 'tv') && grid.data.items.some((t) => t.media === 'movie'), 'films et séries mêlés');
   assert.ok(grid.data.items.every((t) => t.poster && t.ref));
   const [a, b, c] = grid.data.items;
-  const r = await newbie('POST', '/welcome', { liked: [a.ref, b.ref, 'x999', "m1'; --"], loved: [c.ref] });
+  const r = await newbie('POST', '/welcome', { rated: [{ ref: a.ref, rating: 0 }, { ref: b.ref, rating: 5 }, { ref: c.ref, rating: 9 }, { ref: 'x999', rating: 8 }, { ref: c.ref, rating: 11 }] });
   assert.equal(r.status, 200);
   assert.equal(r.data.saved, 3, 'les références invalides sont ignorées');
   assert.equal(r.data.me.counts.rated, 3);
@@ -348,7 +375,7 @@ test('plateformes : choix dans les réglages, « sur mes plateformes » et « su
 test('import : Letterboxd, IMDb et CSV libre, sans écraser les avis existants', async () => {
   // Comptes créés par le portail : la limite d'inscriptions par adresse IP ne s'applique pas.
   const u = ssoClient('import');
-  await u('PUT', '/marks/movie/680', { rating: -1 });
+  await u('PUT', '/marks/movie/680', { rating: 0 });
   const files = [
     { name: 'ratings.csv', text: 'Date,Name,Year,Letterboxd URI,Rating\n2024-01-02,Parasite,2019,https://boxd.it/a,5\n2024-01-03,Pulp Fiction,1994,https://boxd.it/b,5\n2024-01-04,Film Imaginaire,2001,https://boxd.it/c,4\n' },
     { name: 'watchlist.csv', text: 'Date,Name,Year,Letterboxd URI\n2024-02-01,Dune,2021,https://boxd.it/d\n' },
@@ -518,7 +545,7 @@ test('sagas, retour sur les suggestions, consommation et sauvegarde', async () =
   assert.deepEqual(t.data.saga.parts.map((p) => p.id), [438631, 693134], 'dans l’ordre de sortie');
   const s = done((await member('POST', '/search', { prompt: 'Une romance coréenne récente', media: 'any' })).data).search;
   const it = s.items.find((i) => i.ref !== undefined);
-  await member('PUT', `/marks/${it.media}/${it.id}`, { rating: -1 });
+  await member('PUT', `/marks/${it.media}/${it.id}`, { rating: 0 });
   const hist = (await member('GET', '/search')).data.searches.find((x) => x.id === s.id);
   assert.equal(hist.feedback.disliked, 1);
   const usage = await admin('GET', '/admin/usage');
@@ -716,11 +743,11 @@ test('addon Stremio : « à voir » et avis donnés depuis la fiche Stremio', as
   // « Je l'ai vu », puis l'avis : le titre quitte « à voir » et nourrit le profil.
   const seen = await (await fetch(list[1].externalUrl)).text();
   assert.match(seen, /Noté comme vu/);
-  const loved = /href="([^"]*\/rate\?v=2)"/.exec(seen)[1].replace(/&amp;/g, '&');
-  assert.match(await (await fetch(loved)).text(), /Noté : coup de cœur/);
+  const rate = /action="([^"]*\/rate)"/.exec(seen)[1];
+  assert.match(await (await fetch(rate + '?score=0')).text(), /Noté : 0\/10/);
   const mark = (await s('GET', '/title/movie/496243')).data.mark;
-  assert.deepEqual([mark.seen, mark.rating, mark.watchlist], [true, 2, false]);
-  assert.match((await streams())[1].description, /Vu · Coup de cœur/);
+  assert.deepEqual([mark.seen, mark.rating, mark.watchlist], [true, 0, false]);
+  assert.match((await streams())[1].description, /Vu · 0\/10/);
 
   // Épisode d'une série : l'identifiant porte saison et épisode.
   assert.equal((await (await fetch(`${root}stream/series/tt0001396:1:2.json`)).json()).streams.length, 2);
@@ -791,7 +818,7 @@ test('listes et partages : isolation par utilisateur, partage de liste et révoc
 
 test('export authentifié, réimport sans écrasement, déconnexion et anti-CSRF', async () => {
   const u = ssoClient('exporteur');
-  await u('PUT', '/marks/movie/129', { rating: 2 });
+  await u('PUT', '/marks/movie/129', { rating: 9 });
   await u('POST', '/lists', { name: 'Favoris', item: { media: 'movie', id: 129 } });
   await u('POST', '/lists', { name: 'Vide' });
   const exp = await u('GET', '/me/export');
@@ -822,9 +849,9 @@ test('bibliothèque : compteurs des onglets à zéro puis agrégés en une requ�
   assert.deepEqual(empty.data.counts, { watchlist: 0, seen: 0, loved: 0, liked: 0, disliked: 0 });
 
   await u('PUT', '/marks/movie/129', { watchlist: true });
-  await u('PUT', '/marks/movie/496243', { seen: true, rating: 2 });
-  await u('PUT', '/marks/movie/27205', { seen: true, rating: 1 });
-  await u('PUT', '/marks/movie/680', { rating: -1 });
+  await u('PUT', '/marks/movie/496243', { seen: true, rating: 9 });
+  await u('PUT', '/marks/movie/27205', { seen: true, rating: 7 });
+  await u('PUT', '/marks/movie/680', { rating: 0 });
   await u('PUT', '/marks/movie/670', { hidden: true });
 
   const full = await u('GET', '/library');

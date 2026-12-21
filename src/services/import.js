@@ -4,6 +4,7 @@ import { q, uuid, now, tx } from '../db/index.js';
 import { cleanText, norm, pool, jsonParse } from '../lib/util.js';
 import { findTitle, findByImdb, getDetails } from '../tmdb/api.js';
 import { ensureTitle, writeMarkSync, userCtx } from './marks.js';
+import { isRating, legacyRating, MAX } from '../../public/js/score.js';
 import { addItemSync } from '../routes/lists.js';
 
 export const MAX_ENTRIES = 5000;
@@ -61,15 +62,11 @@ const pick = (rec, names) => {
 
 // ---------------------------------------------------------------- avis
 
-/** Note sur une échelle quelconque → avis MovieFinder : 2 coup de cœur, 1 aimé, -1 pas aimé, null sans avis. */
+/** Convertit une note explicite en entier de 0 à 10. */
 export function ratingFrom(value, scale) {
+  if (value == null || String(value).trim() === '' || !Number.isFinite(scale) || scale <= 0) return null;
   const v = Number(String(value).replace(',', '.'));
-  if (!Number.isFinite(v) || v <= 0 || !scale) return null;
-  const f = v / scale;
-  if (f >= 0.9) return 2;
-  if (f >= 0.7) return 1;
-  if (f <= 0.4) return -1;
-  return null;
+  return Number.isFinite(v) && v >= 0 && v <= scale ? Math.round((v / scale) * MAX) : null;
 }
 
 /** Échelle d'une colonne de notes : la plus petite échelle courante qui contient toutes les valeurs. */
@@ -116,7 +113,8 @@ export function readFiles(files) {
         formats.add('moviefinder');
         for (const m of data.marks) {
           if (!m || !['movie', 'tv'].includes(m.media) || !validTmdbId(m.tmdbId)) continue;
-          entries.push({ media: m.media, tmdb: m.tmdbId, title: cleanText(m.title, 200), year: m.year, seen: !!m.seen, rating: [2, 1, -1].includes(m.rating) ? m.rating : null, watchlist: !!m.watchlist, hidden: !!m.hidden, at: m.updatedAt });
+          const rating = data.ratingScale === MAX ? (isRating(m.rating) ? m.rating : null) : legacyRating(m.rating);
+          entries.push({ media: m.media, tmdb: m.tmdbId, title: cleanText(m.title, 200), year: m.year, seen: !!m.seen, rating, watchlist: !!m.watchlist, hidden: !!m.hidden, at: m.updatedAt });
         }
         for (const l of Array.isArray(data.lists) ? data.lists : []) {
           const listName = cleanText(l?.name, 60);
@@ -231,7 +229,7 @@ function merge(entries) {
   }
   return [...byKey.values()].map((e) => {
     // Un « j'aime » Letterboxd sans note vaut « aimé ».
-    if (e.liked && (e.rating === undefined || e.rating === null)) e.rating = 1;
+    if (e.liked && e.rating == null) e.rating = legacyRating(1);
     return e;
   });
 }

@@ -1,9 +1,10 @@
 import { api } from '../api.js';
-import { state, go } from '../state.js';
+import { state, go, setMark } from '../state.js';
 import { cfg } from '../config.js';
 import { esc, img, icon, $, genre, runtime, country, vote, toastError } from '../ui.js';
 import { loadMembers, companionPicker, bindCompanions, chosen } from '../people.js';
 import { row, bindRows, openTrailer, ambient, titleHref, marks } from '../components.js';
+import { openRating } from '../rate.js';
 
 const PLACEHOLDERS = [
   'Une romance coréenne récente et originale, où deux amis d’enfance se retrouvent des années plus tard…',
@@ -199,9 +200,11 @@ async function loadExtras(el) {
   // « Alors, ce film ? » : ce qui était prévu il y a quelques heures.
   const { items: pending } = await api.get('/tonight/pending').catch(() => ({ items: [] }));
   for (const t of pending) {
-    parts.push(`<div class="ask-after" data-after="${t.media}/${t.id}">${t.poster ? `<img src="${img(t.poster, 'w92')}" alt="">` : ''}
+    parts.push(`<div class="ask-after" data-after="${t.media}/${t.id}" data-title="${esc(t.title)}">${t.poster ? `<img src="${img(t.poster, 'w92')}" alt="">` : ''}
       <div><b>Alors, « ${esc(t.title)} » ?</b><div class="ask-after-actions">
-        ${[['love', 'Coup de cœur'], ['like', 'Aimé'], ['dislike', 'Pas aimé'], ['seen', 'Vu, sans avis'], ['no', 'Je ne l’ai pas regardé']].map(([k, l]) => `<button type="button" class="chip" data-answer="${k}">${l}</button>`).join('')}
+        <button type="button" class="chip" data-answer="rate" aria-haspopup="dialog">Noter</button>
+        <button type="button" class="chip" data-answer="seen">Vu, sans avis</button>
+        <button type="button" class="chip" data-answer="no">Je ne l’ai pas regardé</button>
       </div></div></div>`);
   }
   if (me.counts.rated < 5) {
@@ -225,12 +228,23 @@ async function loadExtras(el) {
     const b = e.target.closest('[data-answer]');
     if (!b) return;
     const card = b.closest('[data-after]');
-    b.disabled = true;
+    const answer = b.dataset.answer;
+    const send = async (rating) => {
+      const { mark } = await api.post(`/tonight/${card.dataset.after}`, { answer, rating });
+      const [media, id] = card.dataset.after.split('/');
+      if (mark) setMark(`${media === 'tv' ? 't' : 'm'}${id}`, mark);
+      card.innerHTML = '<div role="status"><b>Noté, merci.</b></div>';
+    };
+    if (answer === 'rate') {
+      openRating(card.dataset.title, null, send, () => b);
+      return;
+    }
+    const buttons = card.querySelectorAll('[data-answer]');
+    for (const button of buttons) button.disabled = true;
     try {
-      await api.post(`/tonight/${card.dataset.after}`, { answer: b.dataset.answer });
-      card.innerHTML = '<div><b>Noté, merci.</b></div>';
+      await send();
     } catch (err) {
-      b.disabled = false;
+      for (const button of buttons) button.disabled = false;
       toastError(err);
     }
   };

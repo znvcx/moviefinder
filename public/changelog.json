@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-21",
+    "changes": [
+      "Tu peux désormais noter les films et les séries de 0 à 10 pour affiner tes recommandations."
+    ]
+  },
+  {
     "version": "0.2.15",
     "date": "2026-12-21",
     "changes": [

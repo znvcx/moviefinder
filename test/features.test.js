@@ -190,7 +190,7 @@ test('après la séance : la question arrive plus tard et remplit le journal', a
   sql("UPDATE tonight SET created_at = datetime('now', '-1 day')");
   const [item] = (await alice('GET', '/tonight/pending')).data.items;
   assert.equal(item.id, 670);
-  assert.equal((await alice('POST', '/tonight/movie/670', { answer: 'love' })).status, 200);
+  assert.equal((await alice('POST', '/tonight/movie/670', { answer: 'rate', rating: 10 })).status, 200);
   assert.equal((await alice('GET', '/tonight/pending')).data.items.length, 0);
   const j = (await alice('GET', '/journal')).data;
   assert.equal(j.entries[0].tmdbId, 670);
@@ -216,8 +216,8 @@ test('conseils : l’autre est prévenu, et son avis revient', async () => {
   assert.ok(alerts.some((a) => a.message.includes('Alice te conseille') && a.link === '#/t/movie/129'));
   await bob('POST', '/alerts/read');
   assert.equal((await bob('GET', '/alerts')).data.unread, 0);
-  await bob('PUT', '/marks/movie/129', { rating: 1 });
-  assert.equal((await alice('GET', '/recos')).data.sent[0].mark.rating, 1);
+  await bob('PUT', '/marks/movie/129', { rating: 7 });
+  assert.equal((await alice('GET', '/recos')).data.sent[0].mark.rating, 7);
 });
 
 test('alertes : arrivée sur une plateforme repérée après un premier passage', async () => {
@@ -240,7 +240,7 @@ test('abonnements : ce que chaque plateforme apporte à la liste', async () => {
 });
 
 test('ça va me plaire : un verdict argumenté', async () => {
-  for (const id of [496243, 290098, 705996]) await alice('PUT', `/marks/movie/${id}`, { rating: 2 });
+  for (const id of [496243, 290098, 705996]) await alice('PUT', `/marks/movie/${id}`, { rating: 9 });
   const v = (await alice('POST', '/verdict/movie/491584')).data;
   assert.ok(['yes', 'maybe', 'no'].includes(v.verdict));
   assert.ok(v.reasons.length);
@@ -298,7 +298,7 @@ test('avec une IA : avis, programme vérifié sur TMDB, et les goûts de l’aut
   assert.equal(list.name, 'Vengeance');
   assert.deepEqual(list.items.map((i) => [i.title, i.note]), [['Old Boy', 'Commence fort.'], ['Mademoiselle', 'Puis ceci.']]);
 
-  await bob('PUT', '/marks/movie/1018', { rating: 2 });
+  await bob('PUT', '/marks/movie/1018', { rating: 9 });
   await alice('POST', '/search', { prompt: 'Un drame', companions: [bobId] });
   const sent = prompts.find((x) => x.system.includes('query-understanding')).user;
   assert.match(sent, /viewer 2[\s\S]*Mulholland/);
@@ -307,7 +307,7 @@ test('avec une IA : avis, programme vérifié sur TMDB, et les goûts de l’aut
 
 test('contrôle parental abaissé : masque journal, alertes, match en cours et ce soir', async () => {
   // Bob enregistre un titre 16+ (670 Old Boy) et un titre tout public (129 Chihiro) avant la limite d'âge.
-  await bob('PUT', '/marks/movie/670', { rating: 2 });
+  await bob('PUT', '/marks/movie/670', { rating: 9 });
   await bob('POST', '/journal', { media: 'movie', id: 670, date: '2026-01-10' });
   await bob('POST', '/journal', { media: 'movie', id: 129, date: '2026-01-11' });
   await bob('PUT', '/tonight/movie/670');

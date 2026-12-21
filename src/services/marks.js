@@ -1,3 +1,4 @@
+import { isRating } from '../../public/js/score.js';
 // Avis d'une personne sur un titre (vu, aimé, à voir, écarté), partagés par les fiches, l'accueil et l'import.
 import { q, now } from '../db/index.js';
 import { HttpError } from '../lib/util.js';
@@ -16,7 +17,7 @@ export function writeMarkSync(user, media, id, b) {
   const cur = q.one('SELECT * FROM marks WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id) || { seen: 0, rating: null, watchlist: 0, hidden: 0 };
   const next = { ...cur };
   if (b.rating !== undefined) {
-    if (![2, 1, -1, null].includes(b.rating)) throw new HttpError(400, 'Avis invalide.');
+    if (b.rating !== null && !isRating(b.rating)) throw new HttpError(400, 'La note doit être un entier de 0 à 10.');
     next.rating = b.rating;
     // Donner son avis, c'est l'avoir vu : le titre quitte la liste « à voir ».
     if (b.rating !== null) Object.assign(next, { seen: 1, watchlist: 0, hidden: 0 });
@@ -56,7 +57,7 @@ export function writeMarkSync(user, media, id, b) {
 
 /** Applique un avis (rating, seen, watchlist, hidden) et renvoie la marque résultante. */
 export async function writeMark(user, media, id, b) {
-  if (b.rating !== undefined && ![2, 1, -1, null].includes(b.rating)) throw new HttpError(400, 'Avis invalide.');
+  if (b.rating !== undefined && b.rating !== null && !isRating(b.rating)) throw new HttpError(400, 'La note doit être un entier de 0 à 10.');
   await ensureTitle(user, media, id);
   return writeMarkSync(user, media, id, b);
 }

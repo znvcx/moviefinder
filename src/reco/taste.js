@@ -1,9 +1,9 @@
+import { band, ratingWeight, LIKED, DISLIKED } from '../../public/js/score.js';
 // Profil de goût : les coups de cœur de la personne, ce qu'elle a aimé, détesté, vu ou mis de côté, résumé en affinités.
 import { q } from '../db/index.js';
 import { cleanText, jsonParse, promptText, truncate } from '../lib/util.js';
 import { genreLabel } from '../tmdb/genres.js';
 
-const WEIGHT = { 2: 2, 1: 1, '-1': -1.6 };
 const refOf = (media, id) => `${media === 'tv' ? 't' : 'm'}${id}`;
 
 export function loadMarks(userId) {
@@ -40,13 +40,12 @@ export function buildProfile(userId, note = '', { watchlist = true } = {}) {
   const lists = { loved: [], liked: [], disliked: [], watchlist: [] };
   for (const m of marks) {
     if (m.seen) seen.add(m.ref);
-    if (m.rating === -1 || m.hidden) disliked.add(m.ref);
-    if (m.seen || m.rating === -1 || m.hidden) excluded.add(m.ref);
-    if (m.rating === 2) lists.loved.push(m);
-    else if (m.rating === 1) lists.liked.push(m);
-    else if (m.rating === -1) lists.disliked.push(m);
+    const level = band(m.rating);
+    if (level === 'disliked' || m.hidden) disliked.add(m.ref);
+    if (m.seen || m.rating != null || m.hidden) excluded.add(m.ref);
+    if (level && level !== 'mixed') lists[level].push(m);
     if (m.watchlist) lists.watchlist.push(m);
-    const w = m.rating != null ? WEIGHT[m.rating] : m.watchlist ? 0.6 : m.seen ? 0.25 : m.hidden ? -0.6 : 0;
+    const w = m.rating != null ? ratingWeight(m.rating) : m.watchlist ? 0.6 : m.seen ? 0.25 : m.hidden ? -0.6 : 0;
     const t = m.title;
     if (!w || !t) continue;
     for (const g of t.genres || []) bump(dims.genres, g, w);
@@ -61,7 +60,8 @@ export function buildProfile(userId, note = '', { watchlist = true } = {}) {
     seen.add(`t${p.tmdb_id}`);
     excluded.add(`t${p.tmdb_id}`);
   }
-  const rated = lists.loved.length + lists.liked.length + lists.disliked.length;
+  for (const list of [lists.loved, lists.liked]) list.sort((a, b) => b.rating - a.rating);
+  const rated = marks.filter((m) => m.rating != null).length;
   return { marks, affinity, raw: dims, excluded, seen, disliked, lists, rated, note: cleanText(note, 800) };
 }
 
@@ -122,10 +122,15 @@ const titleLine = (m) => {
 export function profileText(profile) {
   if (!profile) return '';
   const lines = [];
-  const names = (arr, n) => arr.map(titleLine).filter(Boolean).slice(0, n).join('; ');
+  const names = (arr, n) => arr.map((m) => {
+    const line = titleLine(m);
+    return line && `${line} · ${m.rating}/10`;
+  }).filter(Boolean).slice(0, n).join('; ');
   if (profile.lists.loved.length) lines.push(`Loved: ${names(profile.lists.loved, 15)}`);
   if (profile.lists.liked.length) lines.push(`Liked: ${names(profile.lists.liked, 12)}`);
   if (profile.lists.disliked.length) lines.push(`Disliked: ${names(profile.lists.disliked, 10)}`);
+  const mixed = profile.marks.filter((m) => band(m.rating) === 'mixed');
+  if (mixed.length) lines.push('Mixed: ' + names(mixed, 6));
   const likedGenres = top(profile.raw.genres, 5, genreLabel);
   const dislikedGenres = bottom(profile.raw.genres, 3, genreLabel);
   if (likedGenres.length) lines.push(`Favourite genres: ${likedGenres.join(', ')}`);
@@ -153,7 +158,7 @@ export function profileText(profile) {
 /** Ce que la personne a déjà vu (titres), pour que l'IA ne le propose pas. */
 export function seenText(profile, n = 40) {
   const out = profile.marks
-    .filter((m) => m.seen || m.rating === -1 || m.hidden)
+    .filter((m) => m.seen || m.rating != null || m.hidden)
     .map(titleLine)
     .filter(Boolean)
     .slice(0, n)
@@ -190,9 +195,9 @@ export function suggestionFeedback(userId, profile) {
       const m = byRef.get(it.ref);
       if (!m || m.rating === null || seen.has(it.ref)) continue;
       seen.add(it.ref);
-      const line = `${it.title}${it.year ? ` (${it.year})` : ''}`;
-      if (m.rating > 0) hits.push(line);
-      else misses.push(line);
+      const line = `${it.title}${it.year ? ` (${it.year})` : ''} · ${m.rating}/10`;
+      if (m.rating >= LIKED) hits.push(line);
+      else if (m.rating <= DISLIKED) misses.push(line);
     }
   }
   return { hits, misses };

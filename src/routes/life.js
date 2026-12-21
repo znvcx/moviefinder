@@ -1,3 +1,4 @@
+import { LOVED } from '../../public/js/score.js';
 // Ce qui entoure le visionnage : suivi des séries, journal, alertes, conseils entre personnes, abonnements.
 import { Router } from 'express';
 import { q, tx } from '../db/index.js';
@@ -47,7 +48,7 @@ function recap(userId, rows) {
     for (const r of distinct.values()) for (const k of pick(r.t) || []) n.set(k, (n.get(k) || 0) + 1);
     return [...n].sort((a, b) => b[1] - a[1]).slice(0, 5);
   };
-  const loved = new Set(q.all('SELECT media, tmdb_id FROM marks WHERE user_id = ? AND rating = 2', userId).map((m) => `${m.media}:${m.tmdb_id}`));
+  const loved = new Set(q.all('SELECT media, tmdb_id FROM marks WHERE user_id = ? AND rating >= ?', userId, LOVED).map((m) => `${m.media}:${m.tmdb_id}`));
   const months = Array(12).fill(0);
   for (const r of rows) months[Number(r.watched_on.slice(5, 7)) - 1]++;
   return {

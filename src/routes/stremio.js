@@ -5,6 +5,7 @@
 // « je l'ai vu ») qui ouvrent une petite page de MovieFinder : ce qu'on regarde dans Stremio nourrit ainsi les goûts.
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { DISLIKED, MAX, isRating, legacyRating } from '../../public/js/score.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { q, now } from '../db/index.js';
@@ -205,7 +206,7 @@ function recentSame(user, prompt) {
   const items = jsonParse(rows.find((r) => plain(r.prompt) === p)?.results, {}).items;
   if (!items?.length) return null;
   // Ce qui a été vu ou écarté depuis n'est pas reproposé.
-  const done = new Set(q.all('SELECT media, tmdb_id FROM marks WHERE user_id = ? AND (seen = 1 OR rating = -1 OR hidden = 1)', user.id).map((m) => `${m.media}:${m.tmdb_id}`));
+  const done = new Set(q.all('SELECT media, tmdb_id FROM marks WHERE user_id = ? AND (seen = 1 OR rating <= ? OR hidden = 1)', user.id, DISLIKED).map((m) => `${m.media}:${m.tmdb_id}`));
   return items.filter((it) => !done.has(`${it.media}:${it.id}`));
 }
 
@@ -394,12 +395,6 @@ router.get('/:token/catalog/:type/:id/:extra.json', catalog);
 
 // ---------------------------------------------------------------- actions sur les fiches Stremio
 
-const RATINGS = [
-  [2, 'Coup de cœur'],
-  [1, 'Aimé'],
-  [-1, 'Pas aimé'],
-];
-const ratingLabel = (r) => RATINGS.find(([v]) => v === r)?.[1] || '';
 const refOf = (t) => `${t.media === 'tv' ? 't' : 'm'}${t.id}`;
 const actUrl = (req, ref, action, query = '') => `${publicBase(req)}/stremio/${req.params.token}/act/${ref}/${action}${query}`;
 
@@ -421,7 +416,7 @@ router.get('/:token/stream/:type/:id.json', async (req, res) => {
   const stream = (text, externalUrl) => ({ name, description: text, title: text, externalUrl });
   const streams = [
     stream(mark?.watchlist ? '✓ Dans ta liste « à voir »\nLa retirer' : '+ Ajouter à ma liste « à voir »', actUrl(req, ref, 'watchlist', `?on=${mark?.watchlist ? 0 : 1}`)),
-    stream(mark?.rating ? `Vu · ${ratingLabel(mark.rating)}\nChanger mon avis` : mark?.seen ? 'Vu\nDonner mon avis' : "Je l'ai vu\nDonner mon avis", actUrl(req, ref, 'seen')),
+    stream(mark?.rating != null ? `Vu · ${mark.rating}/${MAX}\nChanger mon avis` : mark?.seen ? 'Vu\nDonner mon avis' : "Je l'ai vu\nDonner mon avis", actUrl(req, ref, 'seen')),
   ];
   res.json({ streams, cacheMaxAge: 0 });
 });
@@ -429,16 +424,22 @@ router.get('/:token/stream/:type/:id.json', async (req, res) => {
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /** Petite page autonome (sans script) : ce qui vient d'être fait, et la suite possible. */
-function actionPage(res, status, { title, poster, message, links = [] }) {
+function actionPage(res, status, { title, poster, message, links = [], rateUrl, rating }) {
   res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
   res.send(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#120E1A;color:#F3EEE6;font:16px/1.5 system-ui,sans-serif}
 main{max-width:26rem;padding:2rem 1.5rem;text-align:center}img{width:9rem;border-radius:10px;box-shadow:0 10px 30px #0008}
 h1{font-size:1.35rem;margin:1rem 0 .25rem}p{color:#C9C0D3;margin:.25rem 0 1.25rem}nav{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center}
-a{color:inherit;text-decoration:none;border:1px solid #4A4058;border-radius:999px;padding:.5em 1em}a.on{background:#F5B942;border-color:#F5B942;color:#120E1A;font-weight:600}
+a{color:inherit;text-decoration:none;border:1px solid #4A4058;border-radius:999px;padding:.5em 1em}
+form{display:grid;gap:.5rem;margin:0 auto 1.25rem;max-width:16rem}select,button{font:inherit;padding:.35em .7em;border-radius:.5rem}button{cursor:pointer}
 small{display:block;margin-top:1.5rem;color:#8E849B}</style></head><body><main>
 ${poster ? `<img src="${esc(poster)}" alt="">` : ''}<h1>${esc(title)}</h1><p>${esc(message)}</p>
-<nav>${links.map((l) => `<a href="${esc(l.href)}"${l.on ? ' class="on" aria-current="true"' : ''}>${esc(l.label)}</a>`).join('')}</nav>
+${rateUrl ? `<form action="${esc(rateUrl)}" method="get">
+<label for="score">Ta note de 0 à ${MAX}</label>
+<select id="score" name="score" required><option value="">Choisir une note</option>
+${Array.from({ length: MAX + 1 }, (_, v) => `<option value="${v}"${rating === v ? ' selected' : ''}>${v}/${MAX}</option>`).join('')}</select>
+<button type="submit">Enregistrer</button></form>` : ''}
+<nav>${links.map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join('')}</nav>
 <small>Tu peux fermer cet onglet et revenir à Stremio.</small></main></body></html>`);
 }
 
@@ -446,8 +447,13 @@ const ACTIONS = {
   watchlist: (req) => ({ watchlist: req.query.on !== '0' }),
   seen: () => ({ seen: true }),
   rate: (req) => {
-    const v = Number(req.query.v);
-    return RATINGS.some(([r]) => r === v) ? { rating: v } : null;
+    const { score, v } = req.query;
+    if (score === undefined) {
+      const rating = legacyRating(Number(v));
+      return rating == null ? null : { rating };
+    }
+    const rating = typeof score === 'string' && /^\d{1,2}$/.test(score) ? Number(score) : null;
+    return isRating(rating) ? { rating } : null;
   },
 };
 
@@ -472,13 +478,12 @@ router.get('/:token/act/:ref/:action', async (req, res) => {
         ? 'Ajouté à ta liste « à voir ».'
         : 'Retiré de ta liste « à voir ».'
       : req.params.action === 'rate'
-        ? `Noté : ${ratingLabel(mark.rating).toLowerCase()}. Tes prochaines suggestions en tiendront compte.`
+        ? `Noté : ${mark.rating}/${MAX}. Tes prochaines suggestions en tiendront compte.`
         : 'Noté comme vu. Qu’en as-tu pensé ?';
-  const links = mark?.seen
-    ? RATINGS.map(([v, label]) => ({ label, href: actUrl(req, ref, 'rate', `?v=${v}`), on: mark.rating === v }))
-    : [{ label: "Je l'ai vu", href: actUrl(req, ref, 'seen') }];
+  const rateUrl = mark?.seen ? actUrl(req, ref, 'rate') : null;
+  const links = mark?.seen ? [] : [{ label: "Je l'ai vu", href: actUrl(req, ref, 'seen') }];
   links.push({ label: 'Fiche dans MovieFinder', href: `${publicBase(req)}/#/t/${d.media}/${d.id}` });
-  actionPage(res, 200, { title: d.year ? `${d.title} (${d.year})` : d.title, poster: image(d.poster, 'w342'), message, links });
+  actionPage(res, 200, { title: d.year ? `${d.title} (${d.year})` : d.title, poster: image(d.poster, 'w342'), message, links, rateUrl, rating: mark?.rating });
 });
 
 router.use((_req, res) => res.status(404).json({ error: 'Ressource inconnue.' }));

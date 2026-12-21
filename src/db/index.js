@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.js';
+import { legacyRating } from '../../public/js/score.js';
 
 const SCHEMA_SQL = fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8');
 
@@ -19,6 +20,25 @@ function addColumn(conn, table, column, definition) {
 
 function applyMigrations(conn) {
   conn.exec(SCHEMA_SQL);
+  const marksSql = () => conn.prepare("SELECT sql FROM sqlite_schema WHERE name = 'marks' AND type = 'table'").get().sql;
+  const hasLegacyRatings = () => /rating\s+IN\s*\(/i.test(marksSql());
+  if (hasLegacyRatings()) {
+    conn.exec('BEGIN IMMEDIATE');
+    try {
+      if (hasLegacyRatings()) {
+        conn.exec('ALTER TABLE marks RENAME TO marks_legacy; DROP INDEX IF EXISTS marks_user;');
+        conn.exec(SCHEMA_SQL);
+        conn.prepare(`INSERT INTO marks (user_id, media, tmdb_id, seen, rating, watchlist, hidden, updated_at)
+          SELECT user_id, media, tmdb_id, seen, CASE rating WHEN 2 THEN ? WHEN 1 THEN ? WHEN -1 THEN ? END,
+                 watchlist, hidden, updated_at FROM marks_legacy`).run(legacyRating(2), legacyRating(1), legacyRating(-1));
+        conn.exec('DROP TABLE marks_legacy');
+      }
+      conn.exec('COMMIT');
+    } catch (err) {
+      conn.exec('ROLLBACK');
+      throw err;
+    }
+  }
   // Colonnes ajoutées après la première version : ajoutées à une base existante si elles manquent.
   addColumn(conn, 'users', 'providers', "TEXT NOT NULL DEFAULT '[]'");
   addColumn(conn, 'users', 'max_age', 'INTEGER');

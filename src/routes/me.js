@@ -1,3 +1,4 @@
+import { MAX } from '../../public/js/score.js';
 import { Router } from 'express';
 import { q, db, now } from '../db/index.js';
 import { HttpError, cleanText, jsonParse } from '../lib/util.js';
@@ -218,7 +219,7 @@ router.get('/export', (req, res) => {
   const journal = titled(q.all('SELECT j.media, j.tmdb_id AS tmdbId, j.watched_on AS watchedOn, j.with_who AS withWho, j.note, t.data FROM journal j LEFT JOIN titles t ON t.media = j.media AND t.tmdb_id = j.tmdb_id WHERE j.user_id = ? ORDER BY j.watched_on', req.user.id));
   const recommendations = titled(q.all('SELECT r.media, r.tmdb_id AS tmdbId, r.note, r.created_at AS createdAt, t.data FROM recos r LEFT JOIN titles t ON t.media = r.media AND t.tmdb_id = r.tmdb_id WHERE r.from_id = ?', req.user.id));
   res.set('Content-Disposition', 'attachment; filename="moviefinder-export.json"');
-  res.json({ exportedAt: new Date().toISOString(), account: mePayload(req.user.id).user, marks, lists, searches, progress, journal, recommendations });
+  res.json({ exportedAt: new Date().toISOString(), ratingScale: MAX, account: mePayload(req.user.id).user, marks, lists, searches, progress, journal, recommendations });
 });
 
 /**

@@ -13,7 +13,7 @@ Application web auto-hébergeable, multi-utilisateurs, avec ta propre clé d'IA 
 - **Recherche en langage naturel**, en direct : on voit le moteur comprendre la demande, fouiller TMDB, vérifier les fiches, puis choisir.
 - **Aucun titre inventé** : chaque titre proposé par l'IA est retrouvé sur TMDB, et les contraintes (pays, époque, type, genres exclus) sont revérifiées sur la fiche réelle avant d'être montrées.
 - **Affiner en conversation** : « plus léger », « seulement des films », ou retirer un critère d'un clic. Les titres déjà montrés ne reviennent pas.
-- **Tes goûts comptent** : marque ce que tu as vu, aimé, pas aimé ou tes coups de cœur ; ajoute tes goûts en quelques mots. Un calibrage par glissement d'affiches permet de démarrer en une minute.
+- **Tes goûts comptent** : note les films et séries de 0 à 10 et ajoute tes goûts en quelques mots. Le calibrage te propose des titres connus pour démarrer en une minute.
 - **Fiches complètes** : affiche, logo, bande-annonce (YouTube sans cookies, chargée au clic), distribution, thèmes, et où regarder le titre dans ton pays (données JustWatch via TMDB).
 - **Mes plateformes** : coche tes abonnements ; « sur mes plateformes » ou « sur Canal+ » dans une demande devient une contrainte, les titres inclus passent devant, et l'accueil propose une sélection de ce que tu peux voir sans rien payer de plus.
 - **Accueil personnel sans coût d'IA** : « Pour toi », « Parce que tu as aimé… », « Sur tes plateformes », sorties à venir, pépites méconnues, tendances.

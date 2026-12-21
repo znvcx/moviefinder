@@ -1,3 +1,4 @@
+import { LOVED } from '../../public/js/score.js';
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { q, uuid, now } from '../db/index.js';
@@ -29,7 +30,7 @@ export function mePayload(userId) {
   const own = getSetting('userKeys') ? listEngines(u.id).length > 0 : false;
   const quota = getSetting('dailyQuota');
   const counts = q.one(
-    `SELECT SUM(seen) AS seen, SUM(rating IS NOT NULL) AS rated, SUM(watchlist) AS watchlist, SUM(rating = 2) AS loved FROM marks WHERE user_id = ?`,
+    `SELECT SUM(seen) AS seen, SUM(rating IS NOT NULL) AS rated, SUM(watchlist) AS watchlist, SUM(rating >= ${LOVED}) AS loved FROM marks WHERE user_id = ?`,
     u.id
   );
   return {

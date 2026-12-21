@@ -1,3 +1,4 @@
+import { isRating, legacyRating, ratingWeight, LOVED, LIKED, DISLIKED } from '../../public/js/score.js';
 import { Router } from 'express';
 import { q, tx } from '../db/index.js';
 import { HttpError, jsonParse, cleanText, pool } from '../lib/util.js';
@@ -76,7 +77,7 @@ export async function homeData(user, { withHero = true } = {}) {
         if (!fresh(c) || !c.poster) return;
         const k = ref(c);
         const cur = tally.get(k) || { c, hits: 0, best: 99 };
-        cur.hits += anchors[i].rating === 2 ? 1.4 : 1;
+        cur.hits += 0.6 + ratingWeight(anchors[i].rating) * 0.4;
         cur.best = Math.min(cur.best, rank);
         tally.set(k, cur);
       });
@@ -302,7 +303,10 @@ router.post('/welcome', async (req, res) => {
   const pick = (list) => (Array.isArray(list) ? list.map(parseRef).filter(Boolean) : []);
   const loved = pick(req.body?.loved);
   const liked = pick(req.body?.liked);
-  const items = [...loved.map((r) => ({ ...r, rating: 2 })), ...liked.map((r) => ({ ...r, rating: 1 }))];
+  const rated = (Array.isArray(req.body?.rated) ? req.body.rated : [])
+    .map((r) => ({ ...parseRef(r?.ref), rating: r?.rating }))
+    .filter((r) => r.id && isRating(r.rating));
+  const items = [...loved.map((r) => ({ ...r, rating: legacyRating(2) })), ...liked.map((r) => ({ ...r, rating: legacyRating(1) })), ...rated];
   if (items.length > 120) throw new HttpError(400, 'Trop de titres à la fois.');
   const resolved = await pool(items, 6, async (it) => {
     await ensureTitle(req.user, it.media, it.id);
@@ -323,9 +327,9 @@ router.post('/welcome', async (req, res) => {
 const LISTS = {
   watchlist: 'm.watchlist = 1',
   seen: 'm.seen = 1',
-  loved: 'm.rating = 2',
-  liked: 'm.rating = 1',
-  disliked: '(m.rating = -1 OR m.hidden = 1)',
+  loved: `m.rating >= ${LOVED}`,
+  liked: `m.rating BETWEEN ${LIKED} AND ${LOVED - 1}`,
+  disliked: `(m.rating <= ${DISLIKED} OR m.hidden = 1)`,
 };
 
 const LIST_COUNTS_SQL = `SELECT ${Object.entries(LISTS)

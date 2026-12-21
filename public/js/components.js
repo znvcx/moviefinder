@@ -1,7 +1,10 @@
 // Briques réutilisées par les vues : affiches, rangées, boutons d'avis, bande-annonce, lumière d'ambiance.
 import { api } from './api.js';
-import { state, setMark, markFor } from './state.js';
+import { setMark, markFor } from './state.js';
 import { esc, img, icon, toast, toastError, $, $$, years, shortDate, appUrl, copyText } from './ui.js';
+
+import { band } from './score.js';
+import { openRating, rateButton, saveRating } from './rate.js';
 
 export const titleHref = (t) => `#/t/${t.media}/${t.id}`;
 
@@ -9,9 +12,8 @@ export const titleHref = (t) => `#/t/${t.media}/${t.id}`;
 export function poster(t, { size = 'w342', caption = true } = {}) {
   const m = markFor(t);
   const badges = [
-    m?.rating === 2 ? `<span class="badge badge-love" title="Coup de cœur">${icon('hearted')}</span>` : '',
-    m?.rating === 1 ? `<span class="badge" title="Aimé">${icon('up')}</span>` : '',
-    m?.seen && !m?.rating ? `<span class="badge" title="Vu">${icon('eye')}</span>` : '',
+    m?.rating != null ? `<span class="badge badge-score" data-band="${band(m.rating)}" title="Ta note : ${m.rating}/10">${m.rating}/10</span>` : '',
+    m?.seen && m.rating == null ? `<span class="badge" title="Vu">${icon('eye')}</span>` : '',
     m?.watchlist ? `<span class="badge badge-lamp" title="À voir">${icon('bookmarked')}</span>` : '',
   ].join('');
   const src = img(t.poster, size);
@@ -47,29 +49,25 @@ export function bindRows(root) {
 const ACTIONS = {
   watchlist: { label: (m) => (m?.watchlist ? 'Dans ta liste' : 'À voir'), icon: (m) => (m?.watchlist ? 'bookmarked' : 'bookmark'), on: (m) => !!m?.watchlist, body: (m) => ({ watchlist: !m?.watchlist }) },
   seen: { label: (m) => (m?.seen ? 'Vu' : 'Déjà vu'), icon: (m) => (m?.seen ? 'seen' : 'eye'), on: (m) => !!m?.seen, body: (m) => ({ seen: !m?.seen }) },
-  love: { label: () => 'Coup de cœur', icon: (m) => (m?.rating === 2 ? 'hearted' : 'heart'), on: (m) => m?.rating === 2, body: (m) => ({ rating: m?.rating === 2 ? null : 2 }) },
-  like: { label: () => 'Aimé', icon: () => 'up', on: (m) => m?.rating === 1, body: (m) => ({ rating: m?.rating === 1 ? null : 1 }) },
-  dislike: { label: () => 'Pas aimé', icon: () => 'down', on: (m) => m?.rating === -1, body: (m) => ({ rating: m?.rating === -1 ? null : -1 }) },
   hide: { label: (m) => (m?.hidden ? 'Écarté' : 'Pas pour moi'), icon: () => 'x', on: (m) => !!m?.hidden, body: (m) => ({ hidden: !m?.hidden }) },
 };
 
 const CONFIRM = {
   watchlist: (m) => (m.watchlist ? 'Ajouté à ta liste « À voir ».' : 'Retiré de ta liste.'),
   seen: (m) => (m.seen ? 'Noté comme vu. Dis-nous si tu as aimé : tes prochaines suggestions en tiendront compte.' : 'Retiré des titres vus.'),
-  love: (m) => (m.rating === 2 ? 'Coup de cœur enregistré.' : 'Avis retiré.'),
-  like: (m) => (m.rating === 1 ? 'Noté : tu as aimé.' : 'Avis retiré.'),
-  dislike: (m) => (m.rating === -1 ? 'Noté : pas pour toi. On évitera ce genre de titre.' : 'Avis retiré.'),
   hide: (m) => (m.hidden ? 'Écarté de tes suggestions.' : 'De nouveau proposé.'),
 };
 
 /** Groupe de boutons d'avis. set : liste d'actions ; variant : 'full' (libellés) ou 'compact' (icônes). */
-export function marks(t, { set = ['watchlist', 'seen', 'love', 'like', 'dislike'], variant = 'full' } = {}) {
-  return `<div class="marks marks-${variant}" data-marks="${esc(t.ref)}" data-media="${t.media}" data-id="${t.id}" data-set="${set.join(',')}" data-variant="${variant}" role="group" aria-label="Ton avis">${marksInner(t.ref, markFor(t), set, variant)}</div>`;
+export function marks(t, { set = ['watchlist', 'seen', 'rate'], variant = 'full' } = {}) {
+  const mark = markFor(t);
+  return `<div class="marks marks-${variant}" data-marks="${esc(t.ref)}" data-media="${t.media}" data-id="${t.id}" data-title="${esc(t.title)}" data-initial="${esc(JSON.stringify(mark))}" data-set="${set.join(',')}" data-variant="${variant}" role="group" aria-label="Ton avis">${marksInner(t.ref, mark, set, variant)}</div>`;
 }
 
 function marksInner(ref, m, set, variant) {
   return set
     .map((a) => {
+      if (a === 'rate') return rateButton(ref, m, variant === 'full');
       const def = ACTIONS[a];
       const on = def.on(m);
       return `<button type="button" class="mark mark-${a}${on ? ' on' : ''}" data-mark="${a}" aria-pressed="${on}" ${variant === 'compact' ? `aria-label="${esc(def.label(m))}" title="${esc(def.label(m))}"` : ''}>${icon(def.icon(m))}${variant === 'compact' ? '' : `<span>${esc(def.label(m))}</span>`}</button>`;
@@ -80,6 +78,14 @@ function marksInner(ref, m, set, variant) {
 /** Un seul écouteur pour tous les boutons d'avis de l'application. */
 export function bindMarks() {
   document.addEventListener('click', async (e) => {
+    const rate = e.target.closest('[data-rate-open]');
+    if (rate) {
+      const group = rate.closest('[data-marks]');
+      const t = { ref: group.dataset.marks, media: group.dataset.media, id: group.dataset.id };
+      const mark = markFor({ ...t, mark: JSON.parse(group.dataset.initial) });
+      openRating(group.dataset.title, mark?.rating ?? null, (note) => saveRating(t, note), () => $('[data-rate-open]', group));
+      return;
+    }
     const b = e.target.closest('[data-mark]');
     if (!b) return;
     e.preventDefault();
@@ -87,12 +93,11 @@ export function bindMarks() {
     const group = b.closest('[data-marks]');
     const ref = group.dataset.marks;
     const action = b.dataset.mark;
-    const before = state.marks.get(ref) ?? currentMark(group);
+    const before = markFor({ ref, mark: JSON.parse(group.dataset.initial) });
     b.classList.add('busy');
     try {
       const { mark } = await api.put(`/marks/${group.dataset.media}/${group.dataset.id}`, ACTIONS[action].body(before));
       setMark(ref, mark);
-      if (action === 'love' && mark?.rating === 2) burst(b);
       toast(CONFIRM[action](mark || {}), {
         action: 'Annuler',
         onAction: async () => {
@@ -116,29 +121,6 @@ export function bindMarks() {
       p.innerHTML = $('[data-badges]', tmp).innerHTML;
     }
   });
-}
-
-function currentMark(group) {
-  const on = (a) => !!group.querySelector(`[data-mark="${a}"].on`);
-  return { watchlist: on('watchlist'), seen: on('seen'), rating: on('love') ? 2 : on('like') ? 1 : on('dislike') ? -1 : null, hidden: on('hide') };
-}
-
-/** Petite gerbe de cœurs : le seul effet appuyé de l'application, réservé au coup de cœur. */
-function burst(el) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const r = el.getBoundingClientRect();
-  for (let i = 0; i < 7; i++) {
-    const s = document.createElement('span');
-    s.className = 'burst';
-    s.innerHTML = icon('hearted');
-    s.style.left = `${r.left + r.width / 2}px`;
-    s.style.top = `${r.top + r.height / 2}px`;
-    s.style.setProperty('--dx', `${(Math.random() - 0.5) * 120}px`);
-    s.style.setProperty('--dy', `${-40 - Math.random() * 70}px`);
-    s.style.setProperty('--r', `${(Math.random() - 0.5) * 60}deg`);
-    document.body.append(s);
-    setTimeout(() => s.remove(), 900);
-  }
 }
 
 // ---------------------------------------------------------------- bande-annonce

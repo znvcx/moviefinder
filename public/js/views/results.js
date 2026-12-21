@@ -150,7 +150,7 @@ function pick(it, i) {
       <div class="pick-foot">
         ${meter(it.score, 'Correspondance avec ta demande')}
         ${it.trailer ? `<button type="button" class="btn btn-ghost btn-sm" data-trailer="${esc(it.trailer)}" data-name="${esc(it.title)}">${icon('play')}<span>Bande-annonce</span></button>` : ''}
-        ${marks(it, { set: ['watchlist', 'seen', 'love', 'like', 'dislike'], variant: 'compact' })}
+        ${marks(it, { set: ['watchlist', 'seen', 'rate'], variant: 'compact' })}
       </div>
     </div>
   </article>`;
@@ -167,9 +167,9 @@ const NOTES = {
 function verdict(items) {
   const rated = items.map((i) => markFor(i)).filter((m) => m && (m.seen || m.rating !== null));
   if (!rated.length) return '';
-  const n = (r) => rated.filter((m) => m.rating === r).length;
-  const parts = [n(2) && `${n(2)} coup${n(2) > 1 ? 's' : ''} de cœur`, n(1) && `${n(1)} aimé${n(1) > 1 ? 's' : ''}`, n(-1) && `${n(-1)} pas aimé${n(-1) > 1 ? 's' : ''}`].filter(Boolean);
-  return `Tu as vu ${rated.length} de ces titres${parts.length ? ` : ${parts.join(', ')}` : ''}.`;
+  const notes = rated.map((m) => m.rating).filter((r) => r != null);
+  const average = notes.length ? new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(notes.reduce((sum, r) => sum + r, 0) / notes.length) : null;
+  return `Tu as vu ${rated.length} de ces titres${average == null ? '' : `, avec une moyenne de ${average}/10`}.`;
 }
 
 function paint(el, s, { fresh = false } = {}) {

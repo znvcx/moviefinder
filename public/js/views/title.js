@@ -1,12 +1,15 @@
 // Fiche d'un titre : un panneau plein écran par-dessus la vue en cours (qui reste en place dessous).
 import { api } from '../api.js';
-import { state, go } from '../state.js';
+import { state, go, markFor } from '../state.js';
 import { esc, img, icon, $, genre, country, runtime, vote, nf, years } from '../ui.js';
 import { marks, row, bindRows, openTrailer, ambient, poster, openShare, openListPicker } from '../components.js';
 import { startSearch } from './home.js';
 import { extras, bindExtras, warnings } from '../title-extras.js';
 
+import { bindRating, saveRating, titleRating } from '../rate.js';
+
 let current = null;
+let unbindRating;
 // Pendant que la fiche est ouverte, le reste de la page est hors d'atteinte (clavier, lecteurs d'écran).
 const setInert = (on) => document.querySelectorAll('#view, .top, .mobile-nav, .foot').forEach((el) => (el.inert = on));
 let lastFocus = null;
@@ -16,6 +19,7 @@ export function close() {
   const sheet = document.getElementById('sheet');
   if (!sheet || !current) return;
   current = null;
+  unbindRating?.();
   sheet.classList.remove('open');
   document.body.classList.remove('sheet-open');
   setInert(false);
@@ -32,7 +36,7 @@ function pullToClose(panel) {
   let x0 = 0;
   let dy = 0;
   panel.addEventListener('touchstart', (e) => {
-    y0 = body.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+    y0 = body.scrollTop <= 0 && e.touches.length === 1 && !e.target.closest('.rate') ? e.touches[0].clientY : null;
     x0 = e.touches[0].clientX;
     dy = 0;
   }, { passive: true });
@@ -69,6 +73,7 @@ export async function open(sheet, media, id, { canGoBack = false } = {}) {
   if (!current) lastFocus = document.activeElement;
   canBack = canGoBack;
   current = key;
+  unbindRating?.();
   document.body.classList.add('sheet-open');
   setInert(true);
   sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Fiche du titre">
@@ -139,8 +144,7 @@ function paint(sheet, d) {
             <button type="button" class="mark" data-share aria-haspopup="dialog">${icon('share')}<span>Partager</span></button>
           </div>
           <div class="hero-rate">
-            <span class="hero-rate-label">Ton avis</span>
-            ${marks(d, { set: ['love', 'like', 'dislike'], variant: 'full' })}
+            ${titleRating(d)}
           </div>
         </div>
       </div>
@@ -201,6 +205,7 @@ function paint(sheet, d) {
     </div>`;
 
   if (d.backdrop) ambient(d.backdrop);
+  unbindRating = bindRating($('.rate', body), (note) => saveRating(d, note), markFor(d)?.rating, { sync: true });
   bindRows(body);
   bindExtras(body, d);
   body.addEventListener('click', (e) => {

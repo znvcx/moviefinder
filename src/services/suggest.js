@@ -1,3 +1,4 @@
+import { ratingWeight } from '../../public/js/score.js';
 // Sélection immédiate, sans IA ni coût : sert à « Choisis pour moi » et au match à plusieurs.
 import { pool } from '../lib/util.js';
 import { getDetails, recommendationsOf, trending, popular, topRated } from '../tmdb/api.js';
@@ -24,7 +25,9 @@ async function candidates(profile, media, language) {
   for (const p of profiles) for (const m of p.lists.watchlist.slice(0, 40)) if (m.title) add({ ...m.title, media: m.media, id: m.tmdb_id }, 1.6);
   const anchors = profiles.flatMap((p) => [...p.lists.loved, ...p.lists.liked].slice(0, 4));
   const recs = await pool(anchors, 4, (m) => recommendationsOf(m.media, m.tmdb_id, language));
-  for (const list of recs) if (Array.isArray(list)) for (const c of list) add(c, 0.4);
+  recs.forEach((list, i) => {
+    if (Array.isArray(list)) for (const c of list) add(c, 0.2 + ratingWeight(anchors[i].rating) * 0.2);
+  });
   const kinds = media === 'any' ? ['movie', 'tv'] : [media];
   const broad = await Promise.allSettled([trending(language), ...kinds.flatMap((k) => [popular(k, language), topRated(k, language)])]);
   for (const r of broad) if (r.status === 'fulfilled') for (const c of r.value) add(c);

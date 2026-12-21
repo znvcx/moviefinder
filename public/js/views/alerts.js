@@ -3,9 +3,7 @@ import { api } from '../api.js';
 import { esc, timeAgo, toastError } from '../ui.js';
 
 const feeling = (m) => {
-  if (m?.rating === 2) return 'coup de cœur';
-  if (m?.rating === 1) return 'a aimé';
-  if (m?.rating === -1) return "n'a pas aimé";
+  if (m?.rating != null) return `a noté ${m.rating}/10`;
   if (m?.seen) return "l'a vu";
   if (m?.watchlist) return 'compte le voir';
   return 'pas encore de réponse';

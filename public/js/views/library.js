@@ -1,3 +1,4 @@
+import { band } from '../score.js';
 import { api } from '../api.js';
 import { state, go } from '../state.js';
 import { esc, $, $$, img, icon, country, toast, toastError } from '../ui.js';
@@ -52,7 +53,7 @@ export async function render(el, param = 'watchlist') {
   // Un titre retiré de la liste en cours disparaît de la grille.
   const onMark = (e) => {
     const { ref, mark } = e.detail;
-    const still = { watchlist: mark?.watchlist, seen: mark?.seen, loved: mark?.rating === 2, liked: mark?.rating === 1, disliked: mark?.rating === -1 || mark?.hidden }[tab];
+    const still = { watchlist: mark?.watchlist, seen: mark?.seen, loved: band(mark?.rating) === 'loved', liked: band(mark?.rating) === 'liked', disliked: band(mark?.rating) === 'disliked' || mark?.hidden }[tab];
     if (!still) grid.remove(ref);
   };
   window.addEventListener('mf:mark', onMark);

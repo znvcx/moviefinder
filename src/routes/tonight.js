@@ -1,3 +1,4 @@
+import { isRating, legacyRating } from '../../public/js/score.js';
 // « Ce soir » : choisir un titre, le match à plusieurs, l'après-séance, « ça va me plaire ? » et les programmes.
 import { Router } from 'express';
 import { q, uuid, now, tx } from '../db/index.js';
@@ -144,26 +145,29 @@ router.get('/tonight/pending', async (req, res) => {
   res.json({ items });
 });
 
-const ANSWERS = { love: 2, like: 1, dislike: -1, seen: null };
+const ANSWERS = { love: legacyRating(2), like: legacyRating(1), dislike: legacyRating(-1), seen: null };
 
 router.post('/tonight/:media/:id', async (req, res) => {
   const media = parseMedia(req.params.media);
   const id = parseId(req.params.id);
   const answer = req.body.answer;
-  if (answer !== 'no' && !Object.hasOwn(ANSWERS, answer)) throw new HttpError(400, 'Réponse inconnue.');
+  if (answer === 'rate') {
+    if (!isRating(req.body.rating)) throw new HttpError(400, 'La note doit être un entier de 0 à 10.');
+  } else if (answer !== 'no' && !Object.hasOwn(ANSWERS, answer)) throw new HttpError(400, 'Réponse inconnue.');
   const row = q.one('SELECT created_at FROM tonight WHERE user_id = ? AND media = ? AND tmdb_id = ?', req.user.id, media, id);
   if (!row) throw new HttpError(404, 'Question déjà répondue.');
+  let mark;
   if (answer !== 'no') {
-    const rating = ANSWERS[answer];
+    const rating = answer === 'rate' ? req.body.rating : ANSWERS[answer];
     if (media === 'tv') {
       // Une soirée devant une série ne la termine pas : elle passe « en cours ».
       if (!progressOf(req.user.id, id)) await setProgress(req.user, id, { state: 'watching' });
-      if (rating !== null) await writeMark(req.user, media, id, { rating });
-    } else await writeMark(req.user, media, id, rating === null ? { seen: true } : { rating });
+      if (rating !== null) mark = await writeMark(req.user, media, id, { rating });
+    } else mark = await writeMark(req.user, media, id, rating === null ? { seen: true } : { rating });
     addJournal(req.user.id, media, id, { date: row.created_at.slice(0, 10) });
   }
   q.run('DELETE FROM tonight WHERE user_id = ? AND media = ? AND tmdb_id = ?', req.user.id, media, id);
-  res.json({ ok: true });
+  res.json({ ok: true, mark });
 });
 
 // ---------------------------------------------------------------- est-ce que ça va me plaire ?

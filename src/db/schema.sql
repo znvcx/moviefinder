@@ -70,13 +70,13 @@ CREATE TABLE IF NOT EXISTS titles (
 );
 
 -- Ce que chaque personne a vu, aimé, détesté, veut voir ou a écarté.
--- rating : 2 = coup de cœur, 1 = aimé, -1 = pas aimé, NULL = pas d'avis.
+-- rating : note entière de 0 à 10, NULL si le titre n'est pas noté.
 CREATE TABLE IF NOT EXISTS marks (
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   media       TEXT NOT NULL,
   tmdb_id     INTEGER NOT NULL,
   seen        INTEGER NOT NULL DEFAULT 0,
-  rating      INTEGER CHECK (rating IN (-1, 1, 2)),
+  rating      INTEGER CHECK (typeof(rating) = 'integer' AND rating BETWEEN 0 AND 10 OR rating IS NULL),
   watchlist   INTEGER NOT NULL DEFAULT 0,
   hidden      INTEGER NOT NULL DEFAULT 0,
   updated_at  TEXT NOT NULL DEFAULT (datetime('now')),

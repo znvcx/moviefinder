@@ -1,3 +1,4 @@
+import { band } from '../../public/js/score.js';
 import { Router } from 'express';
 import { q } from '../db/index.js';
 import { HttpError, cleanText } from '../lib/util.js';
@@ -78,9 +79,8 @@ export function feedbackOf(items, marks) {
     const m = marks.get(it.ref);
     if (!m || !(m.seen || m.rating !== null)) continue;
     f.seen++;
-    if (m.rating === 2) f.loved++;
-    else if (m.rating === 1) f.liked++;
-    else if (m.rating === -1) f.disliked++;
+    const level = band(m.rating);
+    if (level && level !== 'mixed') f[level]++;
   }
   return f;
 }
