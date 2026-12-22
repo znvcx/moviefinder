@@ -102,7 +102,7 @@ router.get('/alerts', async (req, res) => {
   let alerts = listAlerts(req.user.id);
   if (isLimited(req.user)) {
     const parsed = alerts.map((a) => {
-      const m = /^#\/t\/(movie|tv)\/(\d+)$/.exec(a.link || '');
+      const m = /^(?:#\/)?t\/(movie|tv)\/(\d+)$/.exec(a.link || '');
       return m ? { a, media: m[1], id: Number(m[2]) } : { a, media: 'person', id: 0 };
     });
     const allowed = new Set((await filterForAge(parsed, req.user)).map((x) => x.a.id));
@@ -131,7 +131,7 @@ router.post('/recos', async (req, res) => {
   const note = cleanText(req.body.note, 300);
   tx(() => {
     q.run('INSERT INTO recos (from_id, to_id, media, tmdb_id, note) VALUES (?, ?, ?, ?, ?) ON CONFLICT (from_id, to_id, media, tmdb_id) DO UPDATE SET note = excluded.note', req.user.id, to.id, media, id, note);
-    notify(to.id, { key: `reco:${req.user.id}:${media}:${id}`, message: `${req.user.name} te conseille « ${d.title} »${note ? ` : ${note}` : '.'}`, link: `#/t/${media}/${id}` });
+    notify(to.id, { key: `reco:${req.user.id}:${media}:${id}`, message: `${req.user.name} te conseille « ${d.title} »${note ? ` : ${note}` : '.'}`, link: `t/${media}/${id}` });
   });
   res.status(201).json({ ok: true });
 });

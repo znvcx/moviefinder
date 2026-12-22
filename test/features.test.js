@@ -213,7 +213,7 @@ test('conseils : l’autre est prévenu, et son avis revient', async () => {
   assert.equal((await alice('POST', '/recos', { media: 'movie', id: 129, to: bobId, note: 'Pour toi' })).status, 201);
   const { alerts, unread } = (await bob('GET', '/alerts')).data;
   assert.ok(unread > 0);
-  assert.ok(alerts.some((a) => a.message.includes('Alice te conseille') && a.link === '#/t/movie/129'));
+  assert.ok(alerts.some((a) => a.message.includes('Alice te conseille') && a.link === 't/movie/129'));
   await bob('POST', '/alerts/read');
   assert.equal((await bob('GET', '/alerts')).data.unread, 0);
   await bob('PUT', '/marks/movie/129', { rating: 7 });
@@ -314,6 +314,7 @@ test('contrôle parental abaissé : masque journal, alertes, match en cours et c
   await bob('PUT', '/tonight/movie/129');
   sql("UPDATE tonight SET created_at = datetime('now', '-1 day')");
   await alice('POST', '/recos', { media: 'movie', id: 670, to: bobId, note: 'Un classique' });
+  sql("INSERT INTO alerts (user_id, key, message, link) SELECT user_id, 'old-title-link', message, '#/t/movie/670' FROM alerts WHERE link = 't/movie/670' LIMIT 1");
   const matchRes = await alice('POST', '/match', { companions: [bobId] });
   const matchId = matchRes.data.id;
   // Injecte aussi 670 et 129 dans le match si non présents, pour garantir les deux cas.
@@ -334,7 +335,7 @@ test('contrôle parental abaissé : masque journal, alertes, match en cours et c
 
   // #51 : alertes déjà reçues masquées et décompte non lu cohérent.
   const al = (await bob('GET', '/alerts')).data;
-  assert.ok(!al.alerts.some((a) => a.link === '#/t/movie/670'));
+  assert.ok(!al.alerts.some((a) => a.link.endsWith('t/movie/670')));
   assert.equal(al.unread, al.alerts.filter((a) => !a.read).length);
 
   // #52 : cartes du match filtrées et vote sur titre interdit refusé.

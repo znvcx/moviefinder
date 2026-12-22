@@ -11,9 +11,13 @@ export const state = {
   marks: new Map(), // ref → marque connue côté client, pour garder les vues synchrones
 };
 
-export const go = (hash) => {
-  if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
-  else location.hash = hash;
+export const TITLE_PATH = /^t\/(movie|tv)\/([1-9]\d{0,9})$/;
+export const titleHref = ({ media, id }) => `t/${media}/${id}`;
+
+export const go = (href) => {
+  const url = new URL(href, document.baseURI);
+  if (url.href !== location.href) history.pushState({ fromApp: true }, '', url);
+  window.dispatchEvent(new Event('mf:navigate'));
 };
 
 /** Diffuse une marque modifiée à toutes les vues affichées. */

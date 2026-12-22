@@ -155,6 +155,37 @@ function ssoClient(login) {
   return (method, p, body, opts = {}) => c(method, p, body, { ...opts, headers: { ynh_user: login, ynh_user_email: `${login}@example.org`, ...opts.headers } });
 }
 
+test('référencement : pages publiques en HTML, plan du site et fiches privées', async () => {
+  const origin = new URL(base).origin;
+  for (const [route, heading] of [['/', 'MovieFinder'], ['/a-propos', 'À propos de MovieFinder'], ['/changelog', 'Change Logs']]) {
+    const res = await fetch(`${origin}${route}?source=test`);
+    const html = await res.text();
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('x-robots-tag'), null);
+    assert.ok(html.includes(`<link rel="canonical" href="${origin}${route}">`));
+    assert.ok(html.includes(`<meta property="og:url" content="${origin}${route}">`));
+    assert.match(html, new RegExp(`<h1[^>]*>${heading}</h1>`));
+    assert.ok(html.includes('<a href="a-propos">'));
+  }
+  const robots = await (await fetch(`${origin}/robots.txt`)).text();
+  assert.ok(robots.includes(`Sitemap: ${origin}/sitemap.xml`));
+  const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
+  assert.deepEqual([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), [`${origin}/`, `${origin}/a-propos`, `${origin}/changelog`]);
+  for (const path of ['/t/movie/496243', '/t/tv/1396']) {
+    const detail = await fetch(origin + path);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.headers.get('x-robots-tag'), 'noindex');
+    const html = await detail.text();
+    assert.ok(html.includes('<base href="/">'));
+    assert.ok(!html.includes('rel="canonical"'));
+    assert.match(html, /Connecte-toi pour consulter cette fiche/);
+  }
+  const invalid = await fetch(`${origin}/t/movie/abc`);
+  assert.equal(invalid.status, 404);
+  assert.equal(invalid.headers.get('x-robots-tag'), 'noindex');
+  assert.equal((await client()('GET', '/title/movie/496243')).status, 401);
+});
+
 test("installation : le code d'installation donne le rôle d'administrateur", async () => {
   const about = await admin('GET', '/about');
   assert.deepEqual(about.data.setup, { codeRequired: true, firstUser: true });

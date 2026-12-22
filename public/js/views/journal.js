@@ -29,7 +29,7 @@ export async function render(el) {
         </section>
         <ol class="entries">${data.entries
           .map(
-            (e) => `<li><a href="#/t/${e.media}/${e.tmdbId}">${e.poster ? `<img src="${img(e.poster, 'w92')}" alt="" loading="lazy">` : '<span class="quick-ph"></span>'}
+            (e) => `<li><a href="t/${e.media}/${e.tmdbId}">${e.poster ? `<img src="${img(e.poster, 'w92')}" alt="" loading="lazy">` : '<span class="quick-ph"></span>'}
             <span><b>${esc(e.title)}</b><small>${esc(day(e.date))}${e.withWho ? `, avec ${esc(e.withWho)}` : ''}</small>${e.note ? `<q>${esc(e.note)}</q>` : ''}</span></a>
             <button type="button" class="icon-btn" data-del="${e.id}" aria-label="Retirer cette séance">${icon('trash')}</button></li>`
           )

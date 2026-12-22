@@ -134,7 +134,7 @@ export const shortDate = (d) => {
 };
 
 /** Adresse complète d'une page de l'application (lien de partage, de réinitialisation). */
-export const appUrl = (hash) => `${location.origin}${location.pathname}${hash}`;
+export const appUrl = (href) => new URL(href, document.baseURI).href;
 
 /** Copie un texte ; renvoie false si le navigateur refuse (page non sécurisée, permission). */
 export async function copyText(text) {

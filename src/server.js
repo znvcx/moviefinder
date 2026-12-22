@@ -14,6 +14,7 @@ import { router as shareRoutes, publicRouter as sharedRoutes } from './routes/sh
 import { router as stremioRoutes } from './routes/stremio.js';
 import { router as lifeRoutes } from './routes/life.js';
 import { router as tonightRoutes } from './routes/tonight.js';
+import { publicPages, notFound } from './routes/pages.js';
 import { getSetting, tmdbStatus, publicConfig, getConfigVersion } from './services/settings.js';
 import { trending } from './tmdb/api.js';
 import { mailPublicRouter, mailMeRouter, startMailScheduler } from './services/mail-notify.js';
@@ -67,6 +68,7 @@ const objectBody = (req, _res, next) => {
 api.use((req, res, next) => (req.path === '/me/import' ? next() : jsonSmall(req, res, next)));
 api.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
   next();
 });
 api.use(objectBody);
@@ -127,7 +129,10 @@ api.use((err, _req, res, _next) => {
 });
 app.use('/api', api);
 // Addon Stremio : lu par l'application Stremio, sans session (jeton secret dans l'adresse).
-app.use('/stremio', stremioRoutes);
+app.use('/stremio', (_req, res, next) => {
+  res.set('X-Robots-Tag', 'noindex');
+  next();
+}, stremioRoutes);
 
 // Polices auto-hébergées (aucune requête vers un service tiers).
 const FONTS = {
@@ -147,15 +152,17 @@ app.get(['/sw.js', '/manifest.webmanifest'], (_req, res, next) => {
   res.set('Cache-Control', 'no-cache');
   next();
 });
+app.use(publicPages(pkg.version));
 app.use(
   express.static(config.publicDir, {
+    index: false,
     maxAge: '1h',
     setHeaders: (res, file) => {
       if (/\.(js|css|html|json)$/.test(file)) res.set('Cache-Control', 'no-cache');
     },
   })
 );
-app.get('/{*splat}', (_req, res) => res.sendFile(path.join(config.publicDir, 'index.html')));
+app.get('/{*splat}', notFound);
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`\n  MovieFinder tourne sur http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}\n`);

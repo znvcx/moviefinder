@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { esc } from '../ui.js';
 
-const titles = (p) => p.items.map((t) => `<a class="chip" href="#/t/${t.media}/${t.id}">${esc(t.title)}</a>`).join('');
+const titles = (p) => p.items.map((t) => `<a class="chip" href="t/${t.media}/${t.id}">${esc(t.title)}</a>`).join('');
 const n = (count) => `${count} titre${count > 1 ? 's' : ''}`;
 
 export async function render(el) {

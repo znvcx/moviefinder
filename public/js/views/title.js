@@ -1,6 +1,6 @@
 // Fiche d'un titre : un panneau plein écran par-dessus la vue en cours (qui reste en place dessous).
 import { api } from '../api.js';
-import { state, go, markFor } from '../state.js';
+import { state, markFor } from '../state.js';
 import { esc, img, icon, $, genre, country, runtime, vote, nf, years } from '../ui.js';
 import { marks, row, bindRows, openTrailer, ambient, poster, openShare, openListPicker } from '../components.js';
 import { startSearch } from './home.js';
@@ -8,102 +8,34 @@ import { extras, bindExtras, warnings } from '../title-extras.js';
 
 import { bindRating, saveRating, titleRating } from '../rate.js';
 
-let current = null;
-let unbindRating;
-// Pendant que la fiche est ouverte, le reste de la page est hors d'atteinte (clavier, lecteurs d'écran).
-const setInert = (on) => document.querySelectorAll('#view, .top, .mobile-nav, .foot').forEach((el) => (el.inert = on));
-let lastFocus = null;
-let canBack = false;
-
-export function close() {
-  const sheet = document.getElementById('sheet');
-  if (!sheet || !current) return;
-  current = null;
-  unbindRating?.();
-  sheet.classList.remove('open');
-  document.body.classList.remove('sheet-open');
-  setInert(false);
-  setTimeout(() => {
-    if (!current) sheet.innerHTML = '';
-  }, 260);
-  lastFocus?.focus?.({ preventScroll: true });
-}
-
-// Au doigt : tirer la fiche vers le bas, depuis le haut de la page, la ferme.
-function pullToClose(panel) {
-  const body = $('.sheet-body', panel);
-  let y0 = null;
-  let x0 = 0;
-  let dy = 0;
-  panel.addEventListener('touchstart', (e) => {
-    y0 = body.scrollTop <= 0 && e.touches.length === 1 && !e.target.closest('.rate') ? e.touches[0].clientY : null;
-    x0 = e.touches[0].clientX;
-    dy = 0;
-  }, { passive: true });
-  panel.addEventListener('touchmove', (e) => {
-    if (y0 === null) return;
-    const t = e.touches[0];
-    dy = t.clientY - y0;
-    if (dy <= 0 || Math.abs(t.clientX - x0) > dy) {
-      if (dy < 0 || Math.abs(t.clientX - x0) > 12) y0 = null;
-      panel.style.transform = '';
-      dy = 0;
-      return;
-    }
-    panel.style.transition = 'none';
-    panel.style.transform = `translateY(${Math.round(dy * 0.55)}px)`;
-  }, { passive: true });
-  panel.addEventListener('touchend', () => {
-    panel.style.transition = '';
-    panel.style.transform = '';
-    if (y0 !== null && dy > 120) leave();
-    y0 = null;
-    dy = 0;
-  });
-}
-
-function leave() {
-  if (canBack) history.back();
-  else go('#/');
-}
-
-export async function open(sheet, media, id, { canGoBack = false } = {}) {
-  const key = `${media}:${id}`;
-  if (current === key) return;
-  if (!current) lastFocus = document.activeElement;
-  canBack = canGoBack;
-  current = key;
-  unbindRating?.();
-  document.body.classList.add('sheet-open');
-  setInert(true);
-  sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Fiche du titre">
-      <button type="button" class="icon-btn sheet-close" aria-label="Fermer la fiche">${icon('x')}</button>
-      <div class="sheet-body" aria-busy="true"><div class="sheet-skeleton"></div></div>
-    </div>`;
-  requestAnimationFrame(() => sheet.classList.add('open'));
-  $('.sheet-close', sheet).addEventListener('click', leave);
-  pullToClose($('.sheet', sheet));
-  sheet.onkeydown = (e) => {
-    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) leave();
-  };
-  $('.sheet-close', sheet).focus();
-
+export async function render(root, media, id) {
+  root.classList.add('title-page');
+  root.innerHTML = `<div class="title-nav"><a class="btn btn-ghost" href="#/">Accueil</a></div>
+    <article aria-busy="true"><p class="sr" role="status">Chargement de la fiche?</p><div class="title-skeleton"></div></article>`;
+  if (history.state?.fromApp) {
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'btn btn-ghost';
+    back.textContent = 'Retour';
+    back.addEventListener('click', () => history.back());
+    $('.title-nav', root).replaceChildren(back);
+  }
+  const body = $('article', root);
   let d;
   try {
     d = await api.get(`/title/${media}/${id}`);
   } catch (err) {
-    if (current !== key) return;
-    $('.sheet-body', sheet).innerHTML = `<div class="empty"><h2>Fiche indisponible</h2><p>${esc(err.message)}</p></div>`;
+    body.removeAttribute('aria-busy');
+    body.innerHTML = `<div class="empty"><h1>Fiche indisponible</h1><p>${esc(err.message)}</p></div>`;
     return;
   }
-  if (current !== key) return;
-  paint(sheet, d);
+  if (!root.isConnected) return;
+  body.removeAttribute('aria-busy');
+  document.title = `${d.title}${d.year ? ` (${d.year})` : ''} | ${state.about.name}`;
+  return paint(body, d);
 }
 
-function paint(sheet, d) {
-  const body = $('.sheet-body', sheet);
-  body.removeAttribute('aria-busy');
-  body.scrollTop = 0;
+function paint(body, d) {
   const pitch = state.pitches.get(d.ref);
   const facts = [
     d.media === 'tv' ? 'Série' : 'Film',
@@ -149,8 +81,8 @@ function paint(sheet, d) {
         </div>
       </div>
     </section>
-    <div class="sheet-grid">
-      <div class="sheet-main">
+    <div class="title-grid">
+      <div class="title-main">
         ${pitch?.pitch ? `<aside class="why"><p class="why-label">Pourquoi pour toi${pitch.score ? ` <span>${pitch.score} %</span>` : ''}</p><p>${esc(pitch.pitch)}</p></aside>` : ''}
         ${warnings(d)}
         ${extras(d)}
@@ -166,7 +98,7 @@ function paint(sheet, d) {
             : ''
         }
       </div>
-      <aside class="sheet-side">
+      <aside class="title-side">
         <dl class="facts">
           ${d.votes > 0 ? `<div><dt>Note TMDB</dt><dd><b>${vote(d.vote)}</b>/10 <small>${nf(d.votes)} votes</small></dd></div>` : ''}
           ${d.affinity !== null && d.affinity !== undefined ? `<div><dt>Accord avec tes goûts</dt><dd>${affinityText(d.affinity)}</dd></div>` : ''}
@@ -200,12 +132,12 @@ function paint(sheet, d) {
     }
     ${saga(d)}
     ${row({ id: 'recs', title: 'Dans la même veine', items: d.recommendations })}
-    <div class="sheet-cta">
+    <div class="title-cta">
       <button type="button" class="btn btn-ghost" data-like-this>${icon('search')}<span>Trouver des titres comme celui-ci</span></button>
     </div>`;
 
   if (d.backdrop) ambient(d.backdrop);
-  unbindRating = bindRating($('.rate', body), (note) => saveRating(d, note), markFor(d)?.rating, { sync: true });
+  const unbindRating = bindRating($('.rate', body), (note) => saveRating(d, note), markFor(d)?.rating, { sync: true });
   bindRows(body);
   bindExtras(body, d);
   body.addEventListener('click', (e) => {
@@ -222,6 +154,7 @@ function paint(sheet, d) {
       });
     if (e.target.closest('[data-like-this]')) startSearch({ mode: 'new', media: 'any', prompt: `Des titres comme ${d.title} (${d.year}) : même atmosphère et même genre d'histoire, mais pas des suites ni des copies` });
   });
+  return unbindRating;
 }
 
 /** Les volets d'une saga, dans l'ordre, avec celui de la fiche repéré et ce que la personne en a vu. */

@@ -26,8 +26,8 @@ export function footer() {
         <div>
           <h2>Découvrir</h2>
           <ul>
-            <li><a href="#/a-propos">À propos</a></li>
-            <li><a href="#/changelog">Change Logs</a></li>
+            <li><a href="a-propos">À propos</a></li>
+            <li><a href="changelog">Change Logs</a></li>
             ${support ? `<li>${out(support, 'Support / Contact')}</li>` : ''}
           </ul>
         </div>
@@ -43,7 +43,7 @@ export function footer() {
     </div>
     <div class="foot-bottom">
       <p><span class="foot-tmdb">TMDB</span> Les données et images des films proviennent de TMDB. Ce produit utilise l'API de TMDB mais n'est ni approuvé ni certifié par TMDB.</p>
-      ${version ? `<a class="foot-version" href="#/changelog" aria-label="Version ${esc(version)}, voir les Change Logs">v${esc(version)}</a>` : ''}
+      ${version ? `<a class="foot-version" href="changelog" aria-label="Version ${esc(version)}, voir les Change Logs">v${esc(version)}</a>` : ''}
     </div>
   </footer>`;
 }

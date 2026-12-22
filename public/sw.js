@@ -3,9 +3,11 @@
 //
 // L'interface passe d'abord par le réseau (une mise à jour du serveur se voit tout de suite) ;
 // la copie en cache ne sert que si le réseau manque. Les polices, elles, ne changent jamais.
-const CACHE = 'mf-shell-v5';
+const CACHE = 'mf-shell-v6';
 const SHELL = [
   './',
+  'a-propos',
+  'changelog',
   'css/app.css',
   'js/app.js',
   'js/api.js',
@@ -106,8 +108,16 @@ self.addEventListener('fetch', (event) => {
   if (rel.startsWith('api/') || rel.startsWith('stremio/') || rel === 'sw.js') return;
 
   if (request.mode === 'navigate') {
-    // Toutes les pages sont la même coquille (routage par #) : une seule copie, rangée sous './'.
-    event.respondWith(networkFirst(request, new URL('./', scope).href));
+    const path = rel.replace(/\/$/, '');
+    if (path === '' || path === 'a-propos' || path === 'changelog') {
+      event.respondWith(networkFirst(request, new URL(path || './', scope).href));
+    } else {
+      // Les fiches ont leurs propres adresses. Hors ligne, la coque suffit à afficher l'état de la connexion.
+      event.respondWith(fetch(request).catch(async () => {
+        const cache = await caches.open(CACHE);
+        return (await cache.match(new URL('./', scope).href)) || Response.error();
+      }));
+    }
   } else if (rel.startsWith('fonts/')) {
     event.respondWith(cacheFirst(request));
   } else {

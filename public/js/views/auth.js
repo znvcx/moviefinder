@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { state } from '../state.js';
+import { state, go, TITLE_PATH } from '../state.js';
 import { esc, img, $, wordmark } from '../ui.js';
 import { footer } from '../footer.js';
 
@@ -25,7 +25,7 @@ export async function render(root) {
           <h1>Raconte le film que tu as envie de voir.</h1>
           <p class="lede">Décris-le avec tes mots. On cherche dans toute la base de TMDB les films et séries qui y correspondent vraiment, en tenant compte de ce que tu as déjà vu et aimé.</p>
           <p class="auth-example" aria-live="off">« <span data-example>${esc(EXAMPLES[0])}</span> »</p>
-          <p><a class="link" href="#/a-propos">Comment ça marche et ce que deviennent tes données</a></p>
+          <p><a class="link" href="a-propos">Comment ça marche et ce que deviennent tes données</a></p>
         </div>
         <form class="auth-card" novalidate>
           ${
@@ -82,8 +82,9 @@ export async function render(root) {
       state.me = me;
       state.about = await api.get('/about');
       // Nouveau compte : quelques titres aimés d'abord, pour que les premières suggestions visent juste.
-      location.hash = mode === 'register' && me.instance.tmdb ? '#/bienvenue' : me.user.role === 'admin' && !me.instance.tmdb ? '#/admin' : '#/';
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      const path = location.pathname.slice(new URL(document.baseURI).pathname.length).replace(/\/$/, '');
+      if (TITLE_PATH.test(path)) go(location.href);
+      else go(mode === 'register' && me.instance.tmdb ? '#/bienvenue' : me.user.role === 'admin' && !me.instance.tmdb ? '#/admin' : '#/');
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;

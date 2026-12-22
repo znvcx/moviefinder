@@ -10,7 +10,7 @@ const KIND = { search: 'une recherche', list: 'une liste', title: 'un titre' };
 function card(it, { big = false } = {}) {
   const meta = [it.media === 'tv' ? 'Série' : 'Film', years(it), it.media === 'tv' ? (it.seasons ? `${it.seasons} saison${it.seasons > 1 ? 's' : ''}` : '') : runtime(it.runtime), it.countries.map(country).join(', '), it.genres.slice(0, 2).map(genre).join(', ')].filter(Boolean);
   const credits = [it.directors.length ? `${it.media === 'tv' ? 'Créée par' : 'De'} ${it.directors.join(', ')}` : '', it.cast.length ? `avec ${it.cast.slice(0, 3).join(', ')}` : ''].filter(Boolean).join(' ');
-  const link = state.me ? `#/t/${it.media}/${it.id}` : `https://www.themoviedb.org/${it.media}/${it.id}`;
+  const link = state.me ? `t/${it.media}/${it.id}` : `https://www.themoviedb.org/${it.media}/${it.id}`;
   return `<article class="shared-card${big ? ' big' : ''}" data-backdrop="${esc(it.backdrop || '')}">
     <a class="shared-poster" href="${esc(link)}" ${state.me ? '' : 'target="_blank" rel="noopener noreferrer"'}>${it.poster ? `<img src="${img(it.poster, big ? 'w500' : 'w342')}" alt="Affiche de ${esc(it.title)}" loading="lazy">` : `<span class="poster-empty">${esc(it.title)}</span>`}</a>
     <div class="shared-text">

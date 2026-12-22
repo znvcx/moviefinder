@@ -57,7 +57,7 @@ export async function refreshAlerts(user) {
       };
       const prevRow = q.one('SELECT data FROM watch_state WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id);
       const prev = prevRow ? jsonParse(prevRow.data, null) : null;
-      const link = `#/t/${media}/${id}`;
+      const link = `t/${media}/${id}`;
       const ref = `${media}:${id}`;
       // Première observation : on note l'état, sans alerte.
       if (prev) {

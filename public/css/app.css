@@ -57,7 +57,6 @@ body {
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
-body.sheet-open { overflow: hidden; }
 img { display: block; max-width: 100%; }
 a { color: inherit; }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -422,19 +421,9 @@ button.chip:hover { border-color: var(--silver); color: var(--silver-hi); }
 .leader-detail { margin-top: 0.6rem; color: var(--mist); font-size: var(--t-sm); min-height: 1.5em; }
 
 /* ---------------------------------------------------------------- fiche */
-#sheet { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
-#sheet.open { pointer-events: auto; }
-#sheet::before { content: ''; position: absolute; inset: 0; background: rgba(8, 6, 12, 0.6); backdrop-filter: blur(6px); opacity: 0; transition: opacity 0.25s; }
-#sheet.open::before { opacity: 1; }
-.sheet {
-  position: absolute; inset: 2.5vh 0 0; margin: 0 auto; max-width: 84rem; border-radius: 22px 22px 0 0; overflow: hidden;
-  background: var(--night); box-shadow: 0 -20px 80px rgba(0, 0, 0, 0.6); border: 1px solid var(--line); border-bottom: 0;
-  transform: translateY(5%); opacity: 0; transition: transform 0.35s var(--ease), opacity 0.25s;
-}
-#sheet.open .sheet { transform: none; opacity: 1; }
-.sheet-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 3; }
-.sheet-body { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
-.sheet-skeleton { height: 60vh; background: linear-gradient(160deg, var(--velvet), var(--night)); animation: pulse 1.6s infinite; }
+.title-page { max-width: 84rem; margin-inline: auto; padding-bottom: 3rem; }
+.title-nav { padding: 0.75rem clamp(1rem, 4vw, 3rem); }
+.title-skeleton { height: 60vh; background: linear-gradient(160deg, var(--velvet), var(--night)); animation: pulse 1.6s infinite; }
 .hero { position: relative; min-height: min(68vh, 640px); display: flex; align-items: flex-end; isolation: isolate; }
 .hero-art { position: absolute; inset: 0; z-index: -1; }
 .hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
@@ -451,8 +440,8 @@ button.chip:hover { border-color: var(--silver); color: var(--silver-hi); }
 .hero-tagline { font-style: italic; font-size: var(--t-lg); color: var(--silver); max-width: 52ch; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .hero-rate { width: min(100%, 24rem); }
-.sheet-grid { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: clamp(1.5rem, 4vw, 3.5rem); padding: 1.5rem clamp(1rem, 4vw, 3rem) 1rem; }
-.sheet-main { display: grid; gap: 1.25rem; align-content: start; }
+.title-grid { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: clamp(1.5rem, 4vw, 3.5rem); padding: 1.5rem clamp(1rem, 4vw, 3rem) 1rem; }
+.title-main { display: grid; gap: 1.25rem; align-content: start; }
 .why { padding: 1rem 1.25rem; border-radius: 14px; border-left: 3px solid var(--lamp); background: rgba(246, 195, 106, 0.07); }
 .why-label { font: 700 var(--t-lg) / 1.2 var(--display); color: var(--lamp); margin-bottom: 0.35rem; }
 .why-label span { color: var(--silver-hi); margin-left: 0.4rem; }
@@ -462,7 +451,7 @@ button.chip:hover { border-color: var(--silver); color: var(--silver-hi); }
 .h-small { font: 700 var(--t-lg) / 1.2 var(--display); letter-spacing: 0.01em; margin-bottom: 0.6rem; }
 .h-small small { font: 400 var(--t-sm) var(--text); color: var(--mist); }
 .themes p { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.sheet-side { display: grid; gap: 1.5rem; align-content: start; }
+.title-side { display: grid; gap: 1.5rem; align-content: start; }
 .facts { margin: 0; display: grid; gap: 0.8rem; }
 .facts div { display: grid; gap: 0.1rem; }
 .facts dt { font-size: var(--t-xs); color: var(--mist); }
@@ -485,9 +474,9 @@ button.chip:hover { border-color: var(--silver); color: var(--silver-hi); }
 .cast-ph { display: grid; place-items: center; font: 800 2rem var(--display); color: var(--mist); }
 .cast-track b { font-size: var(--t-sm); font-weight: 600; color: var(--silver-hi); margin-top: 0.35rem; line-height: 1.2; }
 .cast-track small { font-size: var(--t-xs); color: var(--mist); line-height: 1.25; }
-.sheet .row { margin-top: 1.5rem; }
-.sheet .row-head, .sheet .row-track { padding-inline: clamp(1rem, 4vw, 3rem); }
-.sheet-cta { padding: 1.5rem clamp(1rem, 4vw, 3rem) 0; }
+.title-page .row { margin-top: 1.5rem; }
+.title-page .row-head, .title-page .row-track { padding-inline: clamp(1rem, 4vw, 3rem); }
+.title-cta { padding: 1.5rem clamp(1rem, 4vw, 3rem) 0; }
 
 /* ---------------------------------------------------------------- bande-annonce */
 dialog.trailer { width: min(1200px, 94vw, (100dvh - 8rem) * 16 / 9); padding: 0; border: 0; background: #000; border-radius: 14px; overflow: visible; }
@@ -789,7 +778,7 @@ dialog.pop::backdrop { background: rgba(4, 3, 6, 0.7); backdrop-filter: blur(3px
   .stage-art.on { opacity: 0.35; }
   .feature { justify-self: start; text-align: left; justify-items: start; }
   .feature .meta, .feature-actions { justify-content: flex-start; }
-  .sheet-grid { grid-template-columns: 1fr; }
+  .title-grid { grid-template-columns: 1fr; }
   .auth-inner { grid-template-columns: 1fr; }
   .wall-track { inset: 0; }
   .wall::after { background: linear-gradient(to top, var(--night) 25%, rgba(18, 14, 26, 0.8)); }
@@ -808,7 +797,6 @@ dialog.pop::backdrop { background: rgba(4, 3, 6, 0.7); backdrop-filter: blur(3px
   .person-head { grid-template-columns: 1fr; }
   .person-photo { width: 140px; }
   .leader { flex-direction: column; align-items: flex-start; }
-  .sheet { inset: 0; border-radius: 0; }
   .users thead { display: none; }
   .users tr { display: grid; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
   .users td { border: 0; padding: 0.2rem 0; }
@@ -945,7 +933,7 @@ dialog.pop::backdrop { background: rgba(4, 3, 6, 0.7); backdrop-filter: blur(3px
   .hero-actions [data-trailer] { grid-column: 1 / -1; padding-block: 0.85em; }
   .hero-actions .marks { display: contents; }
   .hero-actions .mark { justify-content: center; padding: 0.7em 0.4em; white-space: nowrap; }
-  .sheet-grid { padding-top: 1rem; gap: 1.5rem; }
+  .title-grid { padding-top: 1rem; gap: 1.5rem; }
   .overview { font-size: var(--t-md); }
   .cast-track { grid-auto-columns: 92px; gap: 0.75rem; }
   .cast-track img, .cast-ph { width: 76px; height: 76px; }

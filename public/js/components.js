@@ -1,12 +1,12 @@
 // Briques réutilisées par les vues : affiches, rangées, boutons d'avis, bande-annonce, lumière d'ambiance.
 import { api } from './api.js';
-import { setMark, markFor } from './state.js';
+import { setMark, markFor, titleHref } from './state.js';
 import { esc, img, icon, toast, toastError, $, $$, years, shortDate, appUrl, copyText } from './ui.js';
 
 import { band } from './score.js';
 import { openRating, rateButton, saveRating } from './rate.js';
 
-export const titleHref = (t) => `#/t/${t.media}/${t.id}`;
+export { titleHref };
 
 /** Affiche cliquable (rangées, grilles). */
 export function poster(t, { size = 'w342', caption = true } = {}) {

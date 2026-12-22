@@ -49,14 +49,13 @@ function credits(version) {
     ['Texte', 'Schibsted Grotesk'],
     ['Serveur', 'Node.js, Express et SQLite'],
     ['Licence', out(`${REPO}/blob/main/LICENSE`, 'MIT, logiciel libre')],
-    ...(version ? [['Version', `<a href="#/changelog">${esc(version)}</a>`]] : []),
+    ...(version ? [['Version', `<a href="changelog">${esc(version)}</a>`]] : []),
   ];
   return `<dl class="credits">${rows.map(([role, name]) => `<div><dt>${role}</dt><dd>${name}</dd></div>`).join('')}</dl>`;
 }
 
-export async function render(root) {
-  const name = state.about?.name || 'MovieFinder';
-  const page = `<div class="page about">
+export function aboutContent(name, version, signedIn = false) {
+  return `<div class="page about">
     <header class="about-head">
       <h1 class="h-page">À propos de ${esc(name)}</h1>
       <p class="lede">Tu décris le film ou la série que tu as envie de voir, avec tes mots. ${esc(name)} cherche des titres qui existent vraiment, vérifie qu’ils correspondent et tient compte de tes goûts.</p>
@@ -72,13 +71,12 @@ export async function render(root) {
       <h2>Ce qui sort d’ici, et vers qui</h2>
       <dl class="about-flows">${FLOWS.map(([who, what]) => `<div><dt>${who}</dt><dd>${what}</dd></div>`).join('')}</dl>
       <p>Aucune publicité, aucun traceur, aucun script venu d’ailleurs. Un lien de partage que tu crées est lisible par toute personne qui le possède, jusqu’à ce que tu l’arrêtes.</p>
-      ${engineLine()}
-      ${state.me ? '<p><a class="link" href="#/reglages">Télécharger mes données ou supprimer mon compte</a></p>' : ''}
+      ${signedIn ? engineLine() + '<p><a class="link" href="#/reglages">Télécharger mes données ou supprimer mon compte</a></p>' : ''}
     </section>
 
     <section class="about-sec about-generic">
       <h2>Générique</h2>
-      ${credits(state.about?.version)}
+      ${credits(version)}
       <p class="about-tmdb"><span class="foot-tmdb">TMDB</span> Ce produit utilise l’API de TMDB mais n’est ni approuvé ni certifié par TMDB.</p>
     </section>
 
@@ -93,7 +91,11 @@ export async function render(root) {
       <p class="muted small">Une faille de sécurité ? ${out(`${REPO}/security/advisories/new`, 'Signale-la en privé')}.</p>
     </section>
   </div>`;
+}
 
+export function render(root) {
+  const name = state.about?.name || 'MovieFinder';
+  const page = aboutContent(name, state.about?.version, !!state.me);
   // Sans compte, pas de coque : la page apporte son en-tête et son pied de page.
   root.innerHTML = state.me
     ? page

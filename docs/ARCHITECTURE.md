@@ -44,7 +44,8 @@ Le profil de goût (`taste.js`) agrège les avis en affinités normalisées par 
 
 ## Interface (`public/`)
 
-- `js/app.js` : routage par ancre, coque, recherche rapide. Une fiche (`#/t/movie/123`) s'ouvre en panneau au-dessus de la vue en cours, qui reste en place.
+- `js/app.js` : coque, recherche rapide et navigation. Les films et séries ont une page (`/t/movie/123` ou `/t/tv/123`) dans le contenu principal. Les anciens liens avec ancre sont redirigés par le navigateur. Les autres vues du compte utilisent leurs ancres habituelles.
+- `src/routes/pages.js` : l'accueil, À propos et les Change Logs ont un contenu HTML public, leurs propres métadonnées et figurent dans le plan du site. Les fiches demandent une session et sont exclues de l'indexation. Les URL utilisent le domaine vu par le serveur et `BASE_PATH` quand l'instance est installée sous un préfixe.
 - `js/components.js` : affiches, rangées, boutons d'avis (un seul écouteur global, état synchronisé par l'événement `mf:mark`), bande-annonce, lumière d'ambiance.
 - `js/views/` : une vue par page ; `render(root, ...params)` renvoie une fonction de nettoyage.
 

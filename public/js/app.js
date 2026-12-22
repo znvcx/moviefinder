@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { state, go } from './state.js';
+import { state, go, TITLE_PATH, titleHref } from './state.js';
 import { setRuntimeConfig, cfg } from './config.js';
 import { esc, icon, img, $, toastError, debounce, years, transition, wordmark } from './ui.js';
 import { bindMarks, ambient } from './components.js';
@@ -28,6 +28,7 @@ import { footer } from './footer.js';
 const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
   [/^#?\/?$/, home, 'home'],
+  [TITLE_PATH, title, ''],
   [/^#\/r\/en-cours$/, results, 'home'],
   [new RegExp(`^#/r/${UUID}$`, 'i'), results, 'home'],
   [/^#\/p\/(\d+)$/, personView, ''],
@@ -43,23 +44,25 @@ const routes = [
   [/^#\/bienvenue$/, welcome, ''],
   [/^#\/reglages$/, settings, ''],
   [/^#\/admin$/, admin, ''],
-  [/^#\/a-propos$/, about, ''],
-  [/^#\/changelog$/, changelog, ''],
+  [/^a-propos$/, about, ''],
+  [/^changelog$/, changelog, ''],
 ];
-const TITLE_RE = /^#\/t\/(movie|tv)\/(\d+)$/;
 // Pages lisibles sans compte : un partage, un lien de nouveau mot de passe, « À propos », les Change Logs.
 // Le troisième champ garde la page dans la coque quand la personne est connectée.
 const PUBLIC = [
   [/^#\/partage\/([\w-]{10,40})$/, shared],
   [/^#\/nouveau-mot-de-passe\/([\w-]{10,60})$/, reset],
-  [/^#\/a-propos$/, about, true],
-  [/^#\/changelog$/, changelog, true],
+  [/^a-propos$/, about, true],
+  [/^changelog$/, changelog, true],
 ];
 
 const app = document.getElementById('app');
+const base = new URL(document.baseURI);
+const pageTitle = document.title;
 let cleanup = null;
 let currentKey = null;
-let inAppNav = 0;
+let renderCount = 0;
+let ready = false;
 
 function shell() {
   const me = state.me;
@@ -90,7 +93,7 @@ function shell() {
           <a role="menuitem" href="#/liste/gouts">${icon('heart')}Mon profil de goût</a>
           <a role="menuitem" href="#/abonnements">${icon('tv')}Mes abonnements</a>
           <a role="menuitem" href="#/reglages">${icon('gear')}Réglages</a>
-          <a role="menuitem" href="#/a-propos">${icon('info')}À propos</a>
+          <a role="menuitem" href="a-propos">${icon('info')}À propos</a>
           ${me.user.role === 'admin' ? `<a role="menuitem" href="#/admin">${icon('shield')}Administration</a>` : ''}
           ${
             me.user.sso
@@ -111,12 +114,15 @@ function shell() {
       <a href="#/journal" data-nav="journal">${icon('list')}Journal</a>
       <a href="#/recherches" data-nav="recherches">${icon('history')}Recherches</a>
     </nav>
-    <div id="sheet"></div>
     ${footer()}`;
   shellCleanup?.();
   const ac = new AbortController();
   shellCleanup = () => ac.abort();
   bindShell(ac.signal);
+  $('.skip').addEventListener('click', (e) => {
+    e.preventDefault();
+    $('#view').focus();
+  });
   api
     .get('/alerts')
     .then((r) => paintBell(r.unread))
@@ -152,8 +158,7 @@ function bindShell(signal) {
   $('[data-logout]')?.addEventListener('click', async () => {
     await api.post('/auth/logout').catch(() => {});
     state.me = null;
-    location.hash = '#/';
-    boot();
+    go('#/');
   });
   bindQuick(signal);
 }
@@ -171,7 +176,7 @@ function bindQuick(signal) {
     list.innerHTML = items.length
       ? items
           .map(
-            (r, i) => `<a role="option" class="quick-item${i === active ? ' active' : ''}" href="${r.media === 'person' ? `#/p/${r.id}` : `#/t/${r.media}/${r.id}`}" aria-selected="${i === active}">
+            (r, i) => `<a role="option" class="quick-item${i === active ? ' active' : ''}" href="${r.media === 'person' ? `#/p/${r.id}` : titleHref(r)}" aria-selected="${i === active}">
           ${r.poster ? `<img src="${img(r.poster, r.media === 'person' ? 'w92' : 'w92')}" alt="" loading="lazy">` : '<span class="quick-ph"></span>'}
           <span><b>${esc(r.title)}</b><small>${r.media === 'person' ? (r.dept === 'Directing' ? 'Réalisation' : 'Interprétation') : `${r.media === 'tv' ? 'Série' : 'Film'} ${esc(years(r))}`}</small></span></a>`
           )
@@ -201,7 +206,7 @@ function bindQuick(signal) {
       const pick = items[Math.max(0, active)];
       if (pick) {
         e.preventDefault();
-        location.hash = pick.media === 'person' ? `#/p/${pick.id}` : `#/t/${pick.media}/${pick.id}`;
+        go(pick.media === 'person' ? `#/p/${pick.id}` : titleHref(pick));
         input.value = '';
         show(false);
       }
@@ -217,80 +222,79 @@ function bindQuick(signal) {
 // ---------------------------------------------------------------- routage
 
 async function route() {
-  const hash = location.hash || '#/';
-  const pub = PUBLIC.find(([re]) => re.test(hash));
-  if (pub && !(pub[2] && state.me)) {
-    cleanup?.();
-    shellCleanup?.();
-    shellCleanup = null;
-    currentKey = null;
-    title.close();
-    app.innerHTML = '';
-    cleanup = (await pub[1].render(app, ...pub[0].exec(hash).slice(1))) || null;
+  if (!ready) return;
+  const path = location.pathname.slice(base.pathname.length).replace(/\/$/, '');
+  let address = path || location.hash || '#/';
+  if (address === '#/a-propos' || address === '#/changelog') {
+    location.replace(new URL(address.slice(2), base));
     return;
   }
-  if (!state.me) {
-    cleanup?.();
-    cleanup = null;
-    shellCleanup?.();
-    shellCleanup = null;
-    currentKey = null;
-    app.innerHTML = '';
-    cleanup = (await auth.render(app)) || null;
-    return;
+  if (address.startsWith('#/') && TITLE_PATH.test(address.slice(2))) {
+    address = address.slice(2);
+    history.replaceState(history.state, '', new URL(address, base));
   }
-  if (!$('#view')) shell();
-
-  const t = TITLE_RE.exec(hash);
-  if (t) {
-    // Une fiche s'ouvre par-dessus la vue en cours ; ouverte directement, l'accueil est dessous.
-    if (!currentKey) await renderView('#/');
-    await title.open($('#sheet'), t[1], Number(t[2]), { canGoBack: inAppNav > 0 });
-    return;
-  }
-  title.close();
-  await renderView(hash);
-}
-
-async function renderView(hash) {
-  const found = routes.find(([re]) => re.test(hash));
+  const pub = PUBLIC.find(([re]) => re.test(address));
+  const standalone = pub && !(pub[2] && state.me);
+  const found = standalone ? pub : state.me ? routes.find(([re]) => re.test(address)) : [/^/, auth];
   if (!found) return go('#/');
   const [re, view, nav] = found;
-  const key = hash;
+  const inShell = state.me && !standalone;
+  const key = view === auth ? 'auth' : address;
   if (key === currentKey) return;
   cleanup?.();
   cleanup = null;
   currentKey = key;
+  const renderId = ++renderCount;
+  if (inShell && !$('#view')) shell();
+  if (!inShell) {
+    shellCleanup?.();
+    shellCleanup = null;
+  }
   for (const a of document.querySelectorAll('[data-nav]')) {
     if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  const el = $('#view');
-  const params = re.exec(hash).slice(1);
+  const el = inShell ? $('#view') : app;
+  const params = re.exec(address).slice(1);
+  const root = document.createElement('div');
+  root.className = 'view-root';
   ambient(null);
-  await transition(async () => {
-    // Un conteneur neuf par vue : les écouteurs d'une vue disparaissent avec elle.
-    const root = document.createElement('div');
-    root.className = 'view-root';
+  await transition(() => {
+    if (renderId !== renderCount) return;
     el.replaceChildren(root);
+    if (view === title) document.title = `Fiche | ${state.about.name}`;
+    else if (view === about || view === changelog) document.title = pageTitle;
+    else if (address === '#/') document.title = `${state.about.name} | Trouve un film ou une série à regarder`;
+    else document.title = state.about.name;
     window.scrollTo({ top: 0 });
-    try {
-      cleanup = (await view.render(root, ...params)) || null;
-    } catch (err) {
-      root.innerHTML = `<div class="empty"><h1>Cette page n'a pas pu s'afficher</h1><p>${esc(err.message)}</p><a class="btn" href="#/">Revenir à l'accueil</a></div>`;
-    }
+    if (view === title) el.focus({ preventScroll: true });
   });
+  if (renderId !== renderCount) return;
+  try {
+    const dispose = await view.render(root, ...params);
+    if (renderId === renderCount) cleanup = dispose || null;
+    else dispose?.();
+  } catch (err) {
+    root.innerHTML = `<div class="empty"><h1>Cette page n'a pas pu s'afficher</h1><p>${esc(err.message)}</p><a class="btn" href="#/">Revenir à l'accueil</a></div>`;
+  }
 }
 
 // La vue de résultats remplace l'adresse « en cours » par celle de la recherche enregistrée.
 window.addEventListener('mf:replace', (e) => {
   currentKey = e.detail;
-  history.replaceState(null, '', e.detail);
+  history.replaceState(history.state, '', new URL(e.detail, base));
 });
 
-window.addEventListener('hashchange', () => {
-  inAppNav++;
-  route();
+for (const event of ['hashchange', 'popstate', 'mf:navigate']) window.addEventListener(event, route);
+document.addEventListener('click', (e) => {
+  if (!ready || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const link = e.target.closest('a[href]');
+  if (!link || link.target || link.hasAttribute('download')) return;
+  const href = link.getAttribute('href');
+  if (href.startsWith('#/') || TITLE_PATH.test(href)) {
+    e.preventDefault();
+    go(href);
+  }
 });
 window.addEventListener('mf:signed-out', () => {
   if (!state.me) return;
@@ -316,7 +320,9 @@ export async function boot() {
     state.about = await api.get('/about');
     setRuntimeConfig(state.about.config, state.about.configVersion);
   } catch (err) {
-    app.innerHTML = `<div class="empty"><h1>Le serveur ne répond pas</h1><p>${esc(err.message)}</p></div>`;
+    if (base.pathname === location.pathname || TITLE_PATH.test(location.pathname.slice(base.pathname.length))) {
+      app.innerHTML = `<div class="empty"><h1>Le serveur ne répond pas</h1><p>${esc(err.message)}</p></div>`;
+    }
     return;
   }
   try {
@@ -325,7 +331,7 @@ export async function boot() {
   } catch {
     state.me = null;
   }
-  app.innerHTML = '';
+  ready = true;
   currentKey = null;
   route();
 }

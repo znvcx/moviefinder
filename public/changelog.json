@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-22",
+    "changes": [
+      "Les films et séries ont leur propre page, et les pages publiques sont plus faciles à trouver."
+    ]
+  },
+  {
     "version": "0.2.18",
     "date": "2026-12-22",
     "changes": [

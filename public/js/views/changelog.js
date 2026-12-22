@@ -6,9 +6,7 @@ import { footer } from '../footer.js';
 
 const day = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 
-export async function render(root) {
-  const res = await fetch('changelog.json').catch(() => null);
-  const releases = res?.ok ? await res.json().catch(() => null) : null;
+export function changelogContent(releases) {
   const list = releases
     ? releases
         .map(
@@ -22,11 +20,16 @@ export async function render(root) {
         )
         .join('')
     : '<p class="notice">Impossible de charger les nouveautés pour le moment.</p>';
-  const page = `<div class="page narrow">
+  return `<div class="page narrow">
     <h1 class="h-page">Change Logs</h1>
     ${list}
   </div>`;
+}
 
+export async function render(root) {
+  const res = await fetch('changelog.json').catch(() => null);
+  const releases = res?.ok ? await res.json().catch(() => null) : null;
+  const page = changelogContent(releases);
   // Sans compte, pas de coque : la page apporte son en-tête et son pied de page.
   root.innerHTML = state.me
     ? page

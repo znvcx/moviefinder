@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>MovieFinder</title>
-  <meta name="description" content="Décris le film ou la série que tu as envie de voir : MovieFinder trouve les titres qui y correspondent vraiment.">
+  <base href="/">
+  <!-- page-head -->
   <meta name="theme-color" content="#120E1A">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -18,12 +18,11 @@
   <link rel="preload" href="fonts/display.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/text.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/app.css">
-  <script type="module" src="js/app.js"></script>
+  <!-- app-script -->
 </head>
 <body>
   <div class="ambient" aria-hidden="true"><div class="ambient-layer"></div><div class="ambient-layer"></div></div>
-  <div id="app"></div>
+  <div id="app"><!-- page-content --></div>
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
-  <noscript>MovieFinder a besoin de JavaScript pour fonctionner.</noscript>
 </body>
 </html>

@@ -482,7 +482,7 @@ router.get('/:token/act/:ref/:action', async (req, res) => {
         : 'Noté comme vu. Qu’en as-tu pensé ?';
   const rateUrl = mark?.seen ? actUrl(req, ref, 'rate') : null;
   const links = mark?.seen ? [] : [{ label: "Je l'ai vu", href: actUrl(req, ref, 'seen') }];
-  links.push({ label: 'Fiche dans MovieFinder', href: `${publicBase(req)}/#/t/${d.media}/${d.id}` });
+  links.push({ label: 'Fiche dans MovieFinder', href: `${publicBase(req)}/t/${d.media}/${d.id}` });
   actionPage(res, 200, { title: d.year ? `${d.title} (${d.year})` : d.title, poster: image(d.poster, 'w342'), message, links, rateUrl, rating: mark?.rating });
 });
 
