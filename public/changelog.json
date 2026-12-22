@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-22",
+    "changes": [
+      "Les fiches de films et de séries occupent toute la largeur disponible, avec plus de place pour les acteurs et les films associés."
+    ]
+  },
+  {
     "version": "0.2.19",
     "date": "2026-12-22",
     "changes": [
