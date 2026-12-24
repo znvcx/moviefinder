@@ -22,15 +22,19 @@ let catalogue;
 let server;
 let base;
 let baseUrl;
-let cookie = '';
 let logs = '';
 
-const call = async (method, p, body) => {
-  const res = await fetch(base + p, { method, headers: { 'content-type': 'application/json', 'x-moviefinder': '1', cookie }, body: body && JSON.stringify(body) });
-  const set = res.headers.get('set-cookie');
-  if (set) cookie = set.split(';')[0];
-  return { status: res.status, data: await res.json().catch(() => null) };
-};
+function client() {
+  let cookie = '';
+  return async (method, p, body) => {
+    const res = await fetch(base + p, { method, headers: { 'content-type': 'application/json', 'x-moviefinder': '1', cookie }, body: body && JSON.stringify(body) });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+}
+
+const call = client();
 
 before(async () => {
   provider = await listen((req, res) => {
@@ -103,4 +107,28 @@ test('le tarif du catalogue passe devant la grille', async () => {
   const add = await call('POST', '/admin/engines', { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'cle-bidon-longue' });
   const e = add.data;
   assert.deepEqual(e.price, { input: 3, output: 15, source: 'openrouter' });
+});
+
+test('moteur personnel : seul son propriétaire peut relire les modèles avec la clé enregistrée', async () => {
+  const membre = client();
+  const inscription = await membre('POST', '/auth/register', { email: 'b@example.org', name: 'Bob', password: 'motdepasse-solide-42' });
+  assert.equal(inscription.status, 201, JSON.stringify(inscription.data));
+  assert.equal(inscription.data.user.role, 'user');
+
+  const fournisseur = { provider: 'openai_compatible', baseUrl };
+  const apiKey = 'cle-secrete-personnelle';
+  const ajout = await membre('POST', '/me/engines', { ...fournisseur, model: 'alpha', apiKey });
+  assert.equal(ajout.status, 201, JSON.stringify(ajout.data));
+
+  const choix = { ...fournisseur, engine: ajout.data.id };
+  const avant = keys.length;
+  const liste = await membre('POST', '/me/engines/models', choix);
+  assert.equal(liste.status, 200, JSON.stringify(liste.data));
+  assert.deepEqual(liste.data.models.map((m) => m.id), ['alpha', 'zeta']);
+  assert.ok(!JSON.stringify(liste.data).includes(apiKey), 'la clé ne revient pas dans la réponse');
+  assert.deepEqual(keys.slice(avant), [`Bearer ${apiKey}`]);
+
+  assert.equal((await call('POST', '/me/engines/models', choix)).status, 404, 'même un administrateur ne peut pas relire le moteur d’un autre compte');
+  assert.equal((await client()('POST', '/me/engines/models', choix)).status, 401);
+  assert.equal(keys.length, avant + 1, 'les requêtes refusées ne contactent pas le fournisseur');
 });
