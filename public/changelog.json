@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-24",
+    "changes": [
+      "Tes alertes demandent moins de travail à l’application quand tu suis beaucoup de titres."
+    ]
+  },
+  {
     "version": "0.2.20",
     "date": "2026-12-22",
     "changes": [

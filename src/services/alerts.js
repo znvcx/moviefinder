@@ -40,13 +40,21 @@ export async function refreshAlerts(user) {
     user.id,
     user.id
   );
+  if (!followed.length) return;
   const mine = new Set(userProviders(user));
   const details = await pool(followed, 6, (f) => getDetails(f.media, f.tmdb_id, userCtx(user)));
-  if (followed.length && details.every((d) => !d || d instanceof Error)) {
+  if (details.every((d) => !d || d instanceof Error)) {
     q.run('UPDATE users SET alerts_checked_at = ? WHERE id = ?', now(-(EVERY_MS - RETRY_ON_FAILURE_MS)), user.id);
     return;
   }
   tx(() => {
+    const pairs = followed.map(() => '(?, ?)').join(', ');
+    const previous = new Map(q.all(
+      `WITH suivis(media, tmdb_id) AS (VALUES ${pairs})
+       SELECT ws.media, ws.tmdb_id, ws.data FROM suivis s
+       JOIN watch_state ws ON ws.user_id = ? AND ws.media = s.media AND ws.tmdb_id = s.tmdb_id`,
+      ...followed.flatMap((f) => [f.media, f.tmdb_id]), user.id
+    ).map((r) => [`${r.media}:${r.tmdb_id}`, r.data]));
     details.forEach((d, i) => {
       if (!d || d instanceof Error || !ageAllowed(d, user.max_age)) return;
       const { media, tmdb_id: id } = followed[i];
@@ -55,10 +63,9 @@ export async function refreshAlerts(user) {
         released: !!d.date && d.date <= today(),
         seasons: (d.seasonList || []).filter((s) => s.date && s.date <= today()).length,
       };
-      const prevRow = q.one('SELECT data FROM watch_state WHERE user_id = ? AND media = ? AND tmdb_id = ?', user.id, media, id);
-      const prev = prevRow ? jsonParse(prevRow.data, null) : null;
       const link = `t/${media}/${id}`;
       const ref = `${media}:${id}`;
+      const prev = jsonParse(previous.get(ref), null);
       // Première observation : on note l'état, sans alerte.
       if (prev) {
         const arrived = state.on.filter((x) => !prev.on.includes(x));
