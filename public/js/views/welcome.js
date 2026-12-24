@@ -122,14 +122,18 @@ export async function render(el) {
   const input = $('.welcome-search input', el);
   const found = $('.welcome-found', el);
   let results = [];
+  let reqId = 0;
   const search = debounce(async () => {
     const qv = input.value.trim();
     if (qv.length < 2) {
       found.hidden = true;
       return;
     }
+    const id = reqId;
     try {
-      results = (await api.get(`/quick?q=${encodeURIComponent(qv)}`)).results.filter((r) => r.media !== 'person' && r.poster);
+      const next = (await api.get(`/quick?q=${encodeURIComponent(qv)}`)).results.filter((r) => r.media !== 'person' && r.poster);
+      if (id !== reqId) return;
+      results = next;
       found.innerHTML = results.length
         ? results
             .slice(0, 6)
@@ -138,14 +142,19 @@ export async function render(el) {
         : '<p class="muted small">Aucun titre trouvé.</p>';
       found.hidden = false;
     } catch {
-      found.hidden = true;
+      if (id === reqId) found.hidden = true;
     }
   }, 250);
-  input.addEventListener('input', search);
+  input.addEventListener('input', () => {
+    reqId++;
+    if (input.value.trim().length < 2) found.hidden = true;
+    search();
+  });
   found.addEventListener('click', (e) => {
     const b = e.target.closest('[data-i]');
     if (!b) return;
     const t = results[Number(b.dataset.i)];
+    reqId++;
     input.value = '';
     found.hidden = true;
     const existing = grid.querySelector(`.wl-tile[data-ref="${CSS.escape(t.ref)}"]`);

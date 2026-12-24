@@ -168,9 +168,23 @@ function bindQuick(signal) {
   const list = $('#quick-list');
   let items = [];
   let active = -1;
+  let reqId = 0;
   const show = (on) => {
     list.hidden = !on;
     input.setAttribute('aria-expanded', String(on));
+  };
+  const setActive = (next) => {
+    const options = list.querySelectorAll('.quick-item');
+    if (!options.length) return;
+    if (active >= 0 && options[active]) {
+      options[active].classList.remove('active');
+      options[active].setAttribute('aria-selected', 'false');
+    }
+    active = next;
+    if (active >= 0 && options[active]) {
+      options[active].classList.add('active');
+      options[active].setAttribute('aria-selected', 'true');
+    }
   };
   const paint = () => {
     list.innerHTML = items.length
@@ -186,26 +200,35 @@ function bindQuick(signal) {
   const run = debounce(async () => {
     const q = input.value.trim();
     if (q.length < 2) return show(false);
+    const id = reqId;
     try {
-      items = (await api.get(`/quick?q=${encodeURIComponent(q)}`)).results;
+      const next = (await api.get(`/quick?q=${encodeURIComponent(q)}`)).results;
+      if (id !== reqId) return;
+      items = next;
       active = -1;
       paint();
       show(true);
     } catch (err) {
+      if (id !== reqId) return;
       toastError(err);
     }
   }, Number(cfg('performance.quickSearchDebounce')) || 220);
-  input.addEventListener('input', run);
+  input.addEventListener('input', () => {
+    reqId++;
+    if (input.value.trim().length < 2) show(false);
+    run();
+  });
   input.addEventListener('keydown', (e) => {
     if (list.hidden) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!items.length) return;
       e.preventDefault();
-      active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-      paint();
+      setActive((active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
     } else if (e.key === 'Enter') {
       const pick = items[Math.max(0, active)];
       if (pick) {
         e.preventDefault();
+        reqId++;
         go(pick.media === 'person' ? `#/p/${pick.id}` : titleHref(pick));
         input.value = '';
         show(false);
@@ -213,6 +236,7 @@ function bindQuick(signal) {
     } else if (e.key === 'Escape') show(false);
   });
   list.addEventListener('click', () => {
+    reqId++;
     input.value = '';
     show(false);
   });

@@ -117,10 +117,12 @@ router.delete('/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-export function addItemSync(user, l, media, id, { position = null, note = '' } = {}) {
-  if (q.one('SELECT COUNT(*) AS n FROM list_items WHERE list_id = ?', l.id).n >= MAX_ITEMS) throw new HttpError(400, `${MAX_ITEMS} titres au plus par liste.`);
-  q.run('INSERT INTO list_items (list_id, media, tmdb_id, position, note) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', l.id, media, id, position, note || '');
-  q.run('UPDATE lists SET updated_at = ? WHERE id = ?', now(), l.id);
+export function addItemSync(user, l, media, id, { position = null, note = '', count } = {}) {
+  const current = count ?? q.one('SELECT COUNT(*) AS n FROM list_items WHERE list_id = ?', l.id).n;
+  if (current >= MAX_ITEMS) throw new HttpError(400, `${MAX_ITEMS} titres au plus par liste.`);
+  const info = q.run('INSERT INTO list_items (list_id, media, tmdb_id, position, note) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', l.id, media, id, position, note || '');
+  if (info.changes) q.run('UPDATE lists SET updated_at = ? WHERE id = ?', now(), l.id);
+  return current + (info.changes > 0 ? 1 : 0);
 }
 
 export async function addItem(user, l, media, id) {
