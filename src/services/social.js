@@ -14,7 +14,10 @@ export function members(user) {
 export function resolveCompanions(user, ids, { strict = true } = {}) {
   const wanted = [...new Set((Array.isArray(ids) ? ids : []).map(String))].slice(0, 6);
   if (!wanted.length) return [];
-  const rows = user.social ? wanted.map((id) => q.one('SELECT * FROM users WHERE uuid = ? AND social = 1 AND disabled = 0 AND id <> ?', id, user.id)).filter(Boolean) : [];
+  const placeholders = wanted.map(() => '?').join(', ');
+  const matches = user.social ? q.all(`SELECT * FROM users WHERE uuid IN (${placeholders}) AND social = 1 AND disabled = 0 AND id <> ?`, ...wanted, user.id) : [];
+  const byUuid = new Map(matches.map((row) => [row.uuid, row]));
+  const rows = wanted.map((id) => byUuid.get(id)).filter(Boolean);
   if (strict && rows.length !== wanted.length) throw new HttpError(400, "Une de ces personnes n'est plus disponible pour regarder à plusieurs.");
   return rows;
 }
