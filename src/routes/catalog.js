@@ -36,8 +36,15 @@ function parseId(v) {
   return id;
 }
 
-function marksMap(userId) {
-  return new Map(q.all('SELECT * FROM marks WHERE user_id = ?', userId).map((m) => [`${m.media === 'tv' ? 't' : 'm'}${m.tmdb_id}`, m]));
+function marksMap(userId, titles) {
+  if (titles?.length === 0) return new Map();
+  const rows = titles ? q.all(
+    `WITH resultats(media, tmdb_id) AS (VALUES ${titles.map(() => '(?, ?)').join(', ')})
+     SELECT m.* FROM resultats r
+     JOIN marks m ON m.user_id = ? AND m.media = r.media AND m.tmdb_id = r.tmdb_id`,
+    ...titles.flatMap((t) => [t.media, t.id]), userId
+  ) : q.all('SELECT * FROM marks WHERE user_id = ?', userId);
+  return new Map(rows.map((m) => [`${m.media === 'tv' ? 't' : 'm'}${m.tmdb_id}`, m]));
 }
 const withMarks = (list, marks) => list.map((c) => ({ ...c, ref: ref(c), mark: markOf(marks.get(ref(c))) }));
 
@@ -236,7 +243,7 @@ router.get('/quick', async (req, res) => {
   const query = cleanText(req.query.q, 100);
   if (query.length < 2) return res.json({ results: [] });
   const results = await filterForAge(await quickSearch(query, ctx(req.user).language), req.user);
-  const marks = marksMap(req.user.id);
+  const marks = marksMap(req.user.id, results.filter((r) => r.media !== 'person'));
   res.json({ results: results.map((r) => (r.media === 'person' ? r : { ...r, ref: ref(r), mark: markOf(marks.get(ref(r))) })) });
 });
 
