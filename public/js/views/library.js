@@ -200,18 +200,24 @@ async function customList(box, id) {
     availability: `l:${l.id}`,
     removable: (it) => api.del(`/lists/${l.id}/items/${it.media}/${it.id}`),
   });
-  $('[data-share]', box).addEventListener('click', () =>
-    openShare('list', l.id, { onChange: (token) => ($('[data-share] span', box).textContent = token ? 'Partagée' : 'Partager') })
+  $('[data-share]', box).addEventListener('click', (e) =>
+    openShare('list', l.id, { trigger: e.currentTarget, onChange: (token) => ($('[data-share] span', box).textContent = token ? 'Partagée' : 'Partager') })
   );
-  $('[data-rename]', box).addEventListener('click', async () => {
-    const name = prompt('Nouveau nom de la liste', l.name);
-    if (!name || name.trim() === l.name) return;
+  $('[data-rename]', box).addEventListener('click', async (e) => {
+    const raw = prompt('Nouveau nom de la liste', l.name);
+    const name = raw?.trim();
+    if (!name || name === l.name) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
     try {
       await api.patch(`/lists/${l.id}`, { name });
-      l.name = name.trim();
+      l.name = name;
       $('.lib-title', box).textContent = l.name;
+      toast('Liste renommée.');
     } catch (err) {
       toastError(err);
+    } finally {
+      btn.disabled = false;
     }
   });
   $('[data-delete]', box).addEventListener('click', async (e) => {

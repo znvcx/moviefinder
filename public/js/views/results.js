@@ -221,7 +221,8 @@ function paint(el, s, { fresh = false } = {}) {
     if (f) refine(s, f.dataset.follow);
     const d = e.target.closest('[data-drop]');
     if (d) refine(s, `Retire ce critère : ${d.dataset.drop}`);
-    if (e.target.closest('[data-share]')) openShare('search', s.id);
+    const shareBtn = e.target.closest('[data-share]');
+    if (shareBtn) openShare('search', s.id, { trigger: shareBtn });
     if (e.target.closest('[data-more]')) startSearch({ mode: 'more', parent: s.id, prompt: '', thread: s.thread.map((t) => t.prompt) });
   });
   // Le bilan suit les avis donnés depuis cette page.

@@ -76,7 +76,13 @@ export function bindExtras(body, d) {
       } else if (season?.episodes) ep = Math.min(ep, season.episodes);
       form.episode.value = ep;
       form.state.value = 'watching';
-      return save();
+      b.disabled = true;
+      try {
+        await save();
+      } finally {
+        b.disabled = false;
+      }
+      return;
     }
     if (action === 'tonight') {
       b.disabled = true;
@@ -107,13 +113,19 @@ export function bindExtras(body, d) {
         b.disabled = false;
       }
     }
-    if (action === 'reco') openReco(d);
+    if (action === 'reco') openReco(d, b);
     if (action === 'journal') openJournal(d, (entry) => $('.extras-journal', root).insertAdjacentHTML('afterbegin', journalList([entry])));
   });
 }
 
-async function openReco(d) {
-  const { social, members } = await loadMembers();
+async function openReco(d, trigger) {
+  if (trigger) trigger.disabled = true;
+  let social, members;
+  try {
+    ({ social, members } = await loadMembers());
+  } finally {
+    if (trigger) trigger.disabled = false;
+  }
   if (!members.length) {
     modal('Conseiller ce titre', `<p class="muted">${social ? "Aucune autre personne de l'instance ne s'est rendue visible pour le moment." : 'Pour conseiller un titre, rends-toi d’abord visible dans tes réglages.'}</p><a class="btn btn-ghost btn-sm" href="#/reglages">Réglages</a>`);
     return;

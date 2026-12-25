@@ -205,12 +205,15 @@ export function modal(title, body, { cls = '' } = {}) {
 const SHARE_WHAT = { search: 'cette recherche', list: 'cette liste', title: 'ce titre' };
 
 /** Crée (ou retrouve) le lien de partage et le propose : copier, partager, ou arrêter de partager. */
-export async function openShare(kind, target, { onChange } = {}) {
+export async function openShare(kind, target, { onChange, trigger } = {}) {
+  if (trigger) trigger.disabled = true;
   let token;
   try {
     token = (await api.post('/shares', { kind, target })).token;
   } catch (err) {
     return toastError(err);
+  } finally {
+    if (trigger) trigger.disabled = false;
   }
   onChange?.(token);
   const url = appUrl(`#/partage/${token}`);

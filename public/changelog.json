@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-24",
+    "date": "2026-12-25",
     "changes": [
+      "Les boutons de partage, de suivi et de gestion des listes affichent désormais un état d'attente pendant leur exécution pour éviter les clics multiples.",
       "Tu peux compter sur des vérifications supplémentaires quand tu choisis un modèle pour ton moteur personnel.",
       "La navigation au clavier dans la recherche rapide est plus fluide et les résultats restent bien calés sur ta saisie.",
       "L’import de grandes listes est plus fluide, même avec des doublons.",

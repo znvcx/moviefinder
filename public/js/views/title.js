@@ -144,7 +144,8 @@ function paint(body, d) {
     if (e.target.closest('[data-trailer]')) openTrailer(d.trailer, d.title);
     const th = e.target.closest('[data-theme]');
     if (th) startSearch({ mode: 'new', media: d.media, prompt: `Des ${d.media === 'tv' ? 'séries' : 'films'} sur le thème « ${th.dataset.theme} », dans l'esprit de ${d.title} (${d.year})` });
-    if (e.target.closest('[data-share]')) openShare('title', d.ref);
+    const shareBtn = e.target.closest('[data-share]');
+    if (shareBtn) openShare('title', d.ref, { trigger: shareBtn });
     if (e.target.closest('[data-lists]'))
       openListPicker(d, d.lists, {
         onChange: (lists) => {
