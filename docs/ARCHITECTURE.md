@@ -6,14 +6,14 @@
 navigateur (modules JS natifs, sans build)
    │  fetch JSON, et flux NDJSON pour /api/search
    ▼
-Express 5 ─ routes/        auth, catalog, search, me, lists, shares, life, tonight, stremio, admin
+Express 5 ─ routes/        auth, catalog, search, me, lists, shares, life, tonight, stremio, admin, pages
    │        reco/           intent → retrieve → rank → pipeline
    │        tmdb/           client (cache SQLite), api, normalize, genres, countries, certs, providers
    │        llm/            fournisseurs (Anthropic, OpenAI et compatibles, Gemini)
-   │        services/       réglages de l'instance, moteurs IA, quotas, avis (marks), import, contrôle parental, limites, suivi des séries, journal, à plusieurs (social), alertes, sélection sans IA, jeton Stremio
+   │        services/       réglages de l'instance, schéma de configuration (config-schema), moteurs IA, quotas, avis (marks), import, contrôle parental, limites, suivi des séries, journal, à plusieurs (social), alertes, sélection sans IA, jeton Stremio, e-mail (mail, mail-notify)
    │        lib/             sessions et portail (auth), chiffrement (crypto), mots de passe, requêtes sortantes (net), utilitaires
    ▼
-SQLite (node:sqlite, WAL) ─ users, sessions, settings, ai_engines, titles, marks, searches, usage, cache, lists, list_items, shares, reset_tokens, progress, journal, tonight, alerts, watch_state, recos, matches, match_members, match_votes
+SQLite (node:sqlite, WAL) ─ users, sessions, settings, settings_audit, ai_engines, titles, marks, searches, usage, cache, lists, list_items, shares, reset_tokens, progress, journal, tonight, alerts, watch_state, recos, matches, match_members, match_votes, mail_prefs, mail_outbox
 ```
 
 ## La recherche (`src/reco/`)
