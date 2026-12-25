@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-25",
+    "changes": [
+      "Tu sais à quoi sert ton adresse e-mail dans MovieFinder."
+    ]
+  },
+  {
     "version": "0.2.21",
     "date": "2026-12-25",
     "changes": [

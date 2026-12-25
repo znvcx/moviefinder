@@ -97,7 +97,7 @@ export async function render(el) {
       ${u.sso ? `<p class="muted">Tu te connectes par le portail${me.instance.portal ? ` (<a class="link" href="${esc(me.instance.portal)}">ouvrir</a>)` : ''}. ${u.hasPassword ? 'Tu as aussi un mot de passe propre à MovieFinder.' : 'Une adresse et un mot de passe te permettraient aussi de te connecter directement, sans le portail.'}</p>` : ''}
       <h3 class="h-small">Adresse e-mail</h3>
       <form data-form="email" class="stack">
-        <label class="field"><span>${u.noEmail ? 'Adresse e-mail (aucune pour le moment)' : 'Adresse e-mail'}</span><input name="email" type="email" value="${u.noEmail ? '' : esc(u.email)}" autocomplete="email" maxlength="254" required><small>Elle sert à te connecter. MovieFinder ne t'écrit jamais.${u.hasPassword ? ' Tes autres appareils seront déconnectés.' : ''}</small></label>
+        <label class="field"><span>${u.noEmail ? 'Adresse e-mail (aucune pour le moment)' : 'Adresse e-mail'}</span><input name="email" type="email" value="${u.noEmail ? '' : esc(u.email)}" autocomplete="email" maxlength="254" required><small>Elle sert à te connecter et à recevoir tes alertes si tu actives les notifications par e-mail.${u.hasPassword ? ' Tes autres appareils seront déconnectés.' : ''}</small></label>
         ${u.hasPassword ? '<label class="field"><span>Mot de passe actuel</span><input name="current" type="password" autocomplete="current-password" required></label>' : ''}
         <button class="btn btn-ghost" type="submit">Changer l'adresse</button>
       </form>
