@@ -50,7 +50,7 @@ function providersOf(wp, region) {
   const r = wp?.results?.[region];
   if (!r) return null;
   const list = (arr, n = 8) => (arr || []).slice(0, n).map((p) => ({ id: p.provider_id, name: p.provider_name, logo: p.logo_path }));
-  return { link: r.link || null, stream: list(r.flatrate, 20), free: list([...(r.free || []), ...(r.ads || [])], 12), rent: list(r.rent), buy: list(r.buy) };
+  return { link: /^https?:\/\//i.test(r.link || '') ? r.link : null, stream: list(r.flatrate, 20), free: list([...(r.free || []), ...(r.ads || [])], 12), rent: list(r.rent), buy: list(r.buy) };
 }
 
 /** Classification d'âge du pays demandé, sinon celle des États-Unis, avec le pays d'où elle vient. */

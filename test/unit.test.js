@@ -348,6 +348,10 @@ test('normalisation TMDB : ref, details et stored', () => {
   assert.equal(full.certCountry, 'US');
   assert.equal(full.imdb, 'tt0000055');
   assert.equal(full.homepage, null, 'URL non http(s) écartée');
+  assert.equal(full.providers.link, 'https://tmdb.org/watch');
+
+  const badProv = details({ id: 56, title: 'Bad Link', 'watch/providers': { results: { FR: { link: 'javascript:alert(1)' } } } }, 'movie', { region: 'FR' });
+  assert.equal(badProv.providers.link, null, 'lien fournisseurs non http(s) écarté');
   assert.deepEqual(full.directors, [{ id: 1, name: 'Réal' }]);
   assert.deepEqual(full.recommendations.map((r) => r.id), [101]);
 

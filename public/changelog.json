@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-25",
+    "date": "2026-12-26",
     "changes": [
+      "Les liens vers les offres de visionnage sur les fiches sont désormais mieux vérifiés avant d'être affichés.",
       "La recherche dans la liste des comptes trouve désormais exactement ce que tu tapes, même avec des caractères spéciaux."
     ]
   },

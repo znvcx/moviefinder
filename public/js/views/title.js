@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { state, markFor } from '../state.js';
 import { esc, img, icon, $, genre, country, runtime, vote, nf, years } from '../ui.js';
+import { safeUrl } from '../config.js';
 import { marks, row, bindRows, openTrailer, ambient, poster, openShare, openListPicker } from '../components.js';
 import { startSearch } from './home.js';
 import { extras, bindExtras, warnings } from '../title-extras.js';
@@ -111,7 +112,7 @@ function paint(body, d) {
             provGroups.length
               ? (d.onMine?.length ? `<p class="prov-mine">${icon('check')} Inclus dans ${d.onMine.length > 1 ? 'tes abonnements' : 'ton abonnement'}</p>` : '') +
                 provGroups.map(([label, l]) => `<div class="prov"><span>${label}</span><ul>${l.map((p) => `<li title="${esc(p.name)}${mine.has(p.id) ? ' (ton abonnement)' : ''}" class="${mine.has(p.id) ? 'mine' : ''}">${p.logo ? `<img src="${img(p.logo, 'w92')}" alt="${esc(p.name)}" loading="lazy">` : esc(p.name)}</li>`).join('')}</ul></div>`).join('') +
-                (prov.link ? `<p class="small muted">Données JustWatch, via TMDB. <a href="${esc(prov.link)}" target="_blank" rel="noopener noreferrer">Toutes les offres ${icon('external')}</a></p>` : '')
+                (safeUrl(prov.link) ? `<p class="small muted">Données JustWatch, via TMDB. <a href="${esc(safeUrl(prov.link))}" target="_blank" rel="noopener noreferrer">Toutes les offres ${icon('external')}</a></p>` : '')
               : '<p class="small muted">Aucune offre connue dans ton pays pour le moment.</p>'
           }
         </div>
