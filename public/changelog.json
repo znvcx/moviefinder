@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-25",
     "changes": [
+      "Un peu de ménage en coulisses pour mieux suivre les e-mails, les pages publiques et les tests.",
       "La documentation interne a été mise à jour pour mieux refléter l'ensemble des fonctionnalités de l'application.",
       "Tu peux utiliser tes raccourcis clavier sans déclencher la recherche par inadvertance.",
       "Tu sais à quoi sert ton adresse e-mail dans MovieFinder."
