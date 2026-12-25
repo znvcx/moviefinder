@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.2.21",
     "date": "2026-12-25",
     "changes": [
       "Les boutons de partage, de suivi et de gestion des listes affichent désormais un état d'attente pendant leur exécution pour éviter les clics multiples.",
