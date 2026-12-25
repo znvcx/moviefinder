@@ -331,6 +331,8 @@ window.addEventListener('mf:me', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !e.target.closest('input, textarea, [contenteditable]')) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+    if ($('dialog[open]')) return;
     const field = $('#prompt') || $('#quick');
     if (field) {
       e.preventDefault();
