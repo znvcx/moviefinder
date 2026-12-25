@@ -348,6 +348,14 @@ test("administration : suspendre un compte coupe ses sessions", async () => {
   assert.equal(relog.status, 403);
 });
 
+test("administration : la recherche de comptes échappe % et _ dans LIKE", async () => {
+  const special = client();
+  await special('POST', '/auth/register', { email: 'avec_tiret@example.org', name: 'A_B%C', password: 'motdepasse-solide-42' });
+  assert.equal((await admin('GET', '/admin/users?q=%25')).data.users.length, 1);
+  assert.equal((await admin('GET', '/admin/users?q=_')).data.users.length, 1);
+  assert.equal((await admin('GET', '/admin/users?q=avec_tiret')).data.users.length, 1);
+});
+
 test("import : le gros corps n'est pas lu avant la session et l'en-tête", async () => {
   // JSON invalide de plus de 64 ko : s'il était lu, la réponse serait 400 (JSON invalide).
   const body = '{' + 'x'.repeat(200_000);

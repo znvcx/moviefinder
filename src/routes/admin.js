@@ -200,16 +200,17 @@ router.delete('/engines/:id', (req, res) => {
 
 router.get('/users', (req, res) => {
   const search = cleanText(req.query.q, 80);
+  const like = search.replace(/[\\%_]/g, '\\$&');
   const rows = q.all(
     `SELECT u.*, (SELECT COUNT(*) FROM searches s WHERE s.user_id = u.id) AS searches,
             (SELECT COUNT(*) FROM marks m WHERE m.user_id = u.id) AS marks,
             (SELECT COUNT(*) FROM searches s WHERE s.user_id = u.id AND s.instance_ai = 1 AND s.created_at >= date('now')) AS today,
             EXISTS (SELECT 1 FROM ai_engines e WHERE e.user_id = u.id) AS own_key
-     FROM users u WHERE (? = '' OR u.email LIKE '%' || ? || '%' OR u.name LIKE '%' || ? || '%')
+     FROM users u WHERE (? = '' OR u.email LIKE '%' || ? || '%' ESCAPE '\\' OR u.name LIKE '%' || ? || '%' ESCAPE '\\')
      ORDER BY u.created_at DESC LIMIT 300`,
     search,
-    search,
-    search
+    like,
+    like
   );
   res.json({
     users: rows.map((u) => ({

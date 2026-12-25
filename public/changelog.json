@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-25",
+    "changes": [
+      "La recherche dans la liste des comptes trouve désormais exactement ce que tu tapes, même avec des caractères spéciaux."
+    ]
+  },
+  {
     "version": "0.2.22",
     "date": "2026-12-25",
     "changes": [
