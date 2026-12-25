@@ -6,7 +6,7 @@
   "maxChangedLines": 400,
   "maxFiles": 25,
   "changelog": true,
-  "protectedText": ".env*, .secret, data/, data-mock/, *.db/*.sqlite, public/icons/, public/fonts/, package-lock.json, package.json, src/db/schema.sql, src/db/index.js",
+  "protectedText": ".env*, .secret, data/, data-mock/, *.db/*.sqlite, public/icons/, public/fonts/, public/changelog.json, .github/, package-lock.json, package.json, src/db/schema.sql, src/db/index.js",
   "protected": [
     "^\\.env",
     "^\\.secret$",
@@ -15,6 +15,8 @@
     "\\.(db|sqlite)(-wal|-shm)?$",
     "^public/icons/",
     "^public/fonts/",
+    "^public/changelog\\.json$",
+    "^\\.github/",
     "^package-lock\\.json$",
     "^package\\.json$",
     "^src/db/schema\\.sql$",
