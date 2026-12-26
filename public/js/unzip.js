@@ -55,8 +55,8 @@ export async function unzip(buffer, keep = () => true) {
   let off = dv.getUint32(end + 16, true);
   const out = [];
   let totalExtracted = 0;
-  for (let n = 0; n < count && off + 46 <= buffer.byteLength; n++) {
-    if (dv.getUint32(off, true) !== 0x02014b50) break;
+  for (let n = 0; n < count; n++) {
+    if (off + 46 > buffer.byteLength || dv.getUint32(off, true) !== 0x02014b50) throw new Error(CORRUPT);
     const method = dv.getUint16(off + 10, true);
     const size = dv.getUint32(off + 20, true);
     const nameLen = dv.getUint16(off + 28, true);
@@ -66,8 +66,9 @@ export async function unzip(buffer, keep = () => true) {
     if (off + 46 + nameLen > buffer.byteLength) throw new Error(CORRUPT);
     const name = decoder.decode(new Uint8Array(buffer, off + 46, nameLen));
     off += 46 + nameLen + extraLen + commentLen;
+    if (off > buffer.byteLength) throw new Error(CORRUPT);
     if (name.endsWith('/') || !keep(name)) continue;
-    if (local + 30 > buffer.byteLength) throw new Error(CORRUPT);
+    if (local + 30 > buffer.byteLength || dv.getUint32(local, true) !== 0x04034b50) throw new Error(CORRUPT);
     const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
     if (start + size > buffer.byteLength) throw new Error(CORRUPT);
     if (method !== 0 && method !== 8) continue;

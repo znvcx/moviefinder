@@ -1047,6 +1047,21 @@ test('unzip : borne la taille décompressée des archives importées', async () 
   await assert.rejects(() => unzip(zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength)), /taille maximale/i);
 });
 
+test('unzip : rejette une archive au répertoire central tronqué ou corrompu', async () => {
+  const { unzip } = await import('../public/js/unzip.js');
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(46, 12);
+  eocd.writeUInt32LE(999, 16);
+  await assert.rejects(() => unzip(eocd.buffer.slice(eocd.byteOffset, eocd.byteOffset + eocd.byteLength)), /incomplète ou corrompue/i);
+
+  const badSig = Buffer.concat([Buffer.alloc(46), eocd]);
+  badSig.writeUInt32LE(0, badSig.length - 6);
+  await assert.rejects(() => unzip(badSig.buffer.slice(badSig.byteOffset, badSig.byteOffset + badSig.byteLength)), /incomplète ou corrompue/i);
+});
+
 test('limites personnelles : nettoyage, lecture tolérante et fusion', async () => {
   const { sanitizeLimits, userLimits, mergeLimits, hasLimits } = await import('../src/services/limits.js');
   const l = sanitizeLimits({ keys: ['animals', 'animals', 'inconnue', '__proto__', 'toString', 'spiders'], words: ['  Clowns ', 'clowns', 'ab', 'x'.repeat(60)] });
