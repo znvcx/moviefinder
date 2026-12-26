@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Un peu de ménage dans les outils de suivi du projet.",
       "La restauration d'une sauvegarde vérifie ton mot de passe avant de lire le fichier.",
       "Les liens de confirmation et de désinscription par e-mail sont mieux protégés contre les abus.",
       "La gestion des comptes depuis le serveur gagne en fiabilité lors des changements de rôle."
