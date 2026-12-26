@@ -162,7 +162,7 @@ export async function flushMail({ at = new Date(), max = PER_RUN } = {}) {
     }
   }
   // Ménage : les messages envoyés ne servent plus qu'à éviter les doublons pendant un mois.
-  q.run("DELETE FROM mail_outbox WHERE (sent_at IS NOT NULL AND sent_at < ?) OR created_at < datetime('now', '-14 days')", new Date(Date.now() - 30 * 24 * HOUR).toISOString());
+  q.run("DELETE FROM mail_outbox WHERE (sent_at IS NOT NULL AND sent_at < ?) OR (sent_at IS NULL AND created_at < datetime('now', '-14 days'))", new Date(Date.now() - 30 * 24 * HOUR).toISOString());
   return sent;
 }
 

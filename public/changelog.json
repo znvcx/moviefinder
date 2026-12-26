@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Les alertes par e-mail évitent mieux les doublons sur la durée.",
       "Tu reçois un message d'erreur clair si tu tentes d'importer une archive ZIP incomplète ou abîmée.",
       "Le bilan affiché après un import de listes compte uniquement les titres réellement ajoutés, sans compter les doublons déjà présents.",
       "Un peu de ménage dans les outils de suivi du projet.",

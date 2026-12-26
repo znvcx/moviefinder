@@ -241,6 +241,18 @@ test('une alerte de l’application devient un e-mail pour qui l’a demandé, u
   assert.equal(sent.at(-1).subject, '« Dune » passe à sur Netflix.');
 });
 
+test('ménage de mail_outbox : garde les messages envoyés 30 jours, purge les échecs après 14 jours', async () => {
+  const id = addUser('purge');
+  await confirm(id, 'instant');
+  const daysAgo = (d) => new Date(Date.now() - d * 24 * 3600_000).toISOString();
+  q.run("INSERT INTO mail_outbox (user_id, key, title, sent_at, created_at) VALUES (?, 'sent-20d', 'Envoyé 20j', ?, datetime('now', '-20 days'))", id, daysAgo(20));
+  q.run("INSERT INTO mail_outbox (user_id, key, title, sent_at, created_at) VALUES (?, 'sent-31d', 'Envoyé 31j', ?, datetime('now', '-31 days'))", id, daysAgo(31));
+  q.run("INSERT INTO mail_outbox (user_id, key, title, tries, sent_at, created_at) VALUES (?, 'fail-15d', 'Échec 15j', 5, NULL, datetime('now', '-15 days'))", id);
+  await N.flushMail();
+  const keys = q.all('SELECT key FROM mail_outbox WHERE user_id = ?', id).map((r) => r.key);
+  assert.deepEqual(keys, ['sent-20d']);
+});
+
 test('routes publiques /api/mail/* : limitées en fréquence', async () => {
   let status = 200;
   for (let i = 0; i < 65; i++) {
