@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.2.23",
     "date": "2026-12-26",
     "changes": [
       "Les liens vers les offres de visionnage sur les fiches sont désormais mieux vérifiés avant d'être affichés.",
