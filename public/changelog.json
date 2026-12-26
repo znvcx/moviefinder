@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Les liens de confirmation et de désinscription par e-mail sont mieux protégés contre les abus.",
       "La gestion des comptes depuis le serveur gagne en fiabilité lors des changements de rôle."
     ]
   },

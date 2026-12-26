@@ -240,3 +240,13 @@ test('une alerte de l’application devient un e-mail pour qui l’a demandé, u
   assert.equal(sent.at(-1).to, 'lou@test.fr');
   assert.equal(sent.at(-1).subject, '« Dune » passe à sur Netflix.');
 });
+
+test('routes publiques /api/mail/* : limitées en fréquence', async () => {
+  let status = 200;
+  for (let i = 0; i < 65; i++) {
+    const res = await fetch(`${base}/api/mail/confirm?u=1&m=instant&t=faux`);
+    status = res.status;
+    if (status === 429) break;
+  }
+  assert.equal(status, 429);
+});

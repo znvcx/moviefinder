@@ -219,16 +219,21 @@ function page(res, status, title, message) {
 
 /** Pages ouvertes depuis un e-mail, sans connexion : à monter avant l'authentification, sous /api/mail. */
 export const mailPublicRouter = Router();
+mailPublicRouter.use((req, _res, next) => {
+  rateLimit(`mail-public:${req.ip}`, 60, 15 * 60_000);
+  next();
+});
 mailPublicRouter.get('/unsubscribe', (req, res) => {
   const id = Number(req.query.u);
-  if (!Number.isInteger(id) || !check(req.query.t, sign('unsub', id))) return page(res, 400, 'Lien invalide', 'Ce lien de désinscription n’est pas valide.');
+  const u = Number.isInteger(id) && id > 0 ? userRow(id) : null;
+  if (!u || !check(req.query.t, sign('unsub', id))) return page(res, 400, 'Lien invalide', 'Ce lien de désinscription n’est pas valide.');
   writePrefs(id, 'off');
   page(res, 200, 'Tu es désinscrit·e', 'Tu ne recevras plus de notifications par e-mail. Tu peux les réactiver quand tu veux dans tes réglages.');
 });
 mailPublicRouter.get('/confirm', (req, res) => {
   const id = Number(req.query.u);
   const mode = String(req.query.m);
-  const u = Number.isInteger(id) ? userRow(id) : null;
+  const u = Number.isInteger(id) && id > 0 ? userRow(id) : null;
   if (!u || !['instant', 'daily'].includes(mode) || !check(req.query.t, sign('confirm', id, lower(u.email), mode))) {
     return page(res, 400, 'Lien invalide', 'Ce lien de confirmation n’est plus valable (l’adresse du compte a peut-être changé). Demande-le de nouveau depuis tes réglages.');
   }
