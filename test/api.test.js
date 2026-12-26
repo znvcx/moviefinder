@@ -596,6 +596,26 @@ test('sagas, retour sur les suggestions, consommation et sauvegarde', async () =
   assert.equal(backup.status, 200);
   assert.equal(Buffer.from(await backup.arrayBuffer()).subarray(0, 15).toString(), 'SQLite format 3');
   assert.equal((await admin('POST', '/admin/restore', undefined, { raw: Buffer.from('pas une base') })).status, 403);
+  const oversizedStatus = await new Promise((resolve, reject) => {
+    const req = http.request(base + '/admin/restore', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-length': String(300 * 1024 * 1024),
+        'x-moviefinder': '1',
+        cookie: admin.cookie(),
+      },
+    }, (res) => {
+      res.resume();
+      res.on('end', () => {
+        req.destroy();
+        resolve(res.statusCode);
+      });
+    });
+    req.on('error', reject);
+    req.flushHeaders();
+  });
+  assert.equal(oversizedStatus, 403, 'le mot de passe doit être vérifié avant la lecture du corps binaire');
   const bad = await admin('POST', '/admin/restore', undefined, { raw: Buffer.from('pas une base'), headers: { 'x-mf-password': encodeURIComponent('motdepasse-solide-42') } });
   assert.equal(bad.status, 400);
 });

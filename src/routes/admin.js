@@ -345,13 +345,17 @@ router.post('/backup', (req, res) => {
  * Restaure une sauvegarde : la base reçue est vérifiée, mise de côté, puis le service redémarre pour la charger.
  * Sous YunoHost (systemd), le redémarrage est automatique ; ailleurs, il faut relancer l'application.
  */
-router.post('/restore', express.raw({ type: 'application/octet-stream', limit: '256mb' }), (req, res) => {
+function guardRestore(req, _res, next) {
   rateLimit(`restore:${req.user.id}`, 5, 3600_000);
   let pw = '';
   try {
     pw = decodeURIComponent(String(req.headers['x-mf-password'] || ''));
   } catch {}
   confirmAdmin(req, pw);
+  next();
+}
+
+router.post('/restore', guardRestore, express.raw({ type: 'application/octet-stream', limit: '256mb' }), (req, res) => {
   const body = req.body;
   if (!Buffer.isBuffer(body) || body.length < 512 || body.subarray(0, 16).toString('latin1') !== 'SQLite format 3\u0000') {
     throw new HttpError(400, "Ce fichier n'est pas une sauvegarde de MovieFinder (base SQLite attendue).");
