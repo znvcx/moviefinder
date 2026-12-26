@@ -1186,3 +1186,47 @@ test('service worker : SHELL contient tous les modules et vues de public/js', as
     }
   }
 });
+
+test('make-admin : valide les options, efface max_age à la promotion et préserve disabled au retrait', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { DatabaseSync } = await import('node:sqlite');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-make-admin-'));
+  const script = path.resolve(import.meta.dirname, '../scripts/make-admin.mjs');
+  const env = { ...process.env, DATA_DIR: dir, APP_SECRET: 't'.repeat(40) };
+  try {
+    const run = (...args) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', script, ...args], { env, encoding: 'utf8' });
+
+    // Initialiser la base via un premier appel attendu en échec (compte inexistant).
+    const missing = run('inconnu@exemple.org');
+    assert.equal(missing.status, 1);
+
+    const dbFile = new DatabaseSync(path.join(dir, 'moviefinder.db'));
+    dbFile.prepare("INSERT INTO users (uuid, email, name, password_hash, role, disabled, max_age) VALUES ('u1', 'alice@exemple.org', 'Alice', '', 'user', 1, 12)").run();
+    dbFile.prepare("INSERT INTO users (uuid, email, name, password_hash, role, disabled, sso_user) VALUES ('u2', 'bob@exemple.org@portail.invalid', 'Bob', '', 'admin', 1, 'bob@exemple.org')").run();
+    dbFile.close();
+
+    // Option inconnue refusée sans modifier le compte.
+    assert.equal(run('alice@exemple.org', '--inconnu').status, 1);
+    const check = new DatabaseSync(path.join(dir, 'moviefinder.db'));
+    assert.equal(check.prepare("SELECT role FROM users WHERE uuid = 'u1'").get().role, 'user');
+    check.close();
+
+    // Promotion : devient admin, actif, sans contrôle parental.
+    assert.equal(run('alice@exemple.org').status, 0);
+    const afterPromo = new DatabaseSync(path.join(dir, 'moviefinder.db'));
+    assert.deepEqual({ ...afterPromo.prepare("SELECT role, disabled, max_age FROM users WHERE uuid = 'u1'").get() }, { role: 'admin', disabled: 0, max_age: null });
+    afterPromo.close();
+
+    // Retrait sur un compte SSO suspendu : perd admin sans être réactivé.
+    assert.equal(run('bob@exemple.org@portail.invalid', '--remove').status, 0);
+    const afterRemove = new DatabaseSync(path.join(dir, 'moviefinder.db'));
+    assert.deepEqual({ ...afterRemove.prepare("SELECT role, disabled FROM users WHERE uuid = 'u2'").get() }, { role: 'user', disabled: 1 });
+    afterRemove.close();
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
+  }
+});

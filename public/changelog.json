@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-26",
+    "changes": [
+      "La gestion des comptes depuis le serveur gagne en fiabilité lors des changements de rôle."
+    ]
+  },
+  {
     "version": "0.2.23",
     "date": "2026-12-26",
     "changes": [
