@@ -344,8 +344,11 @@ export async function runImport(user, { entries, lists }, onProgress = () => {})
         let count = q.one('SELECT COUNT(*) AS n FROM list_items WHERE list_id = ?', l.id).n;
         for (const { found, position, note } of chunk) {
           try {
-            count = addItemSync(user, l, found.media, found.id, { position, note, count });
-            stats.listItems++;
+            const next = addItemSync(user, l, found.media, found.id, { position, note, count });
+            if (next > count) {
+              count = next;
+              stats.listItems++;
+            }
           } catch {
             // Liste pleine ou titre illisible : on passe au suivant.
           }

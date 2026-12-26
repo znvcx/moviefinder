@@ -890,6 +890,8 @@ test('export authentifié, réimport sans écrasement, déconnexion et anti-CSRF
   const doneEv = reimp.data.find((e) => e.type === 'done');
   assert.equal(doneEv.stats.kept, exp.data.marks.length);
   assert.equal(doneEv.stats.rated, 0);
+  assert.equal(doneEv.stats.lists, 0);
+  assert.equal(doneEv.stats.listItems, 0);
 
   // Anti-CSRF sur PUT, PATCH, DELETE et fermeture de session par POST /auth/logout.
   const c = client();
