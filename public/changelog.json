@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-27",
+    "changes": [
+      "Dans l'administration, tu vois maintenant quel réglage corriger quand la publication est bloquée."
+    ]
+  },
+  {
     "version": "0.2.24",
     "date": "2026-12-27",
     "changes": [

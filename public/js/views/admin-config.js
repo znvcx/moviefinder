@@ -141,6 +141,18 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
     return errs;
   };
 
+  // Texte de la barre : une valeur invalide bloque la publication même si son champ est hors de l'écran, on la nomme.
+  const barText = (dirty, errs) => {
+    if (!dirty.length) return 'Aperçu actif (aucune modification en attente)';
+    const s = dirty.length > 1 ? 's' : '';
+    const count = `${dirty.length} modification${s} non enregistrée${s}`;
+    if (!errs.size) return count;
+    const def = fieldByKey.get(errs.keys().next().value);
+    const domain = schema.domains.find((d) => d.id === def.domain)?.label || def.domain;
+    const others = errs.size > 1 ? ` et ${errs.size - 1} autre${errs.size > 2 ? 's' : ''}` : '';
+    return `${count}. Publication bloquée, à corriger : « ${def.label} » (${domain})${others}.`;
+  };
+
   const syncPreview = () => {
     if (!previewOn) return setPreviewConfig(null);
     const pub = {};
@@ -286,11 +298,7 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
     if (!bar) return;
     bar.hidden = dirty.length === 0 && !previewOn;
     const countEl = $('[data-dirty-count]', bar);
-    if (countEl) {
-      countEl.textContent = dirty.length
-        ? `${dirty.length} modification${dirty.length > 1 ? 's' : ''} non enregistrée${dirty.length > 1 ? 's' : ''}`
-        : 'Aperçu actif (aucune modification en attente)';
-    }
+    if (countEl) countEl.textContent = barText(dirty, errs);
     const saveBtn = $('[data-cfg-save]', bar);
     if (saveBtn) saveBtn.disabled = dirty.length === 0 || errs.size > 0;
     const diffBtn = $('[data-cfg-diff]', bar);
@@ -381,7 +389,7 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
       <div class="cfg-sticky-bar" data-cfg-bar ${dirty.length === 0 && !previewOn ? 'hidden' : ''}>
         <div class="cfg-bar-info">
           <span class="cfg-bar-dot"></span>
-          <span data-dirty-count>${dirty.length ? `${dirty.length} modification${dirty.length > 1 ? 's' : ''} non enregistrée${dirty.length > 1 ? 's' : ''}` : 'Aperçu actif (aucune modification en attente)'}</span>
+          <span data-dirty-count>${esc(barText(dirty, errs))}</span>
         </div>
         <div class="cfg-bar-actions">
           <button type="button" class="btn btn-ghost btn-sm" data-cfg-discard>Annuler</button>
