@@ -69,27 +69,6 @@ export function getSetting(name) {
   return c.has(name) ? c.get(name) : def.default;
 }
 
-export function setSetting(name, value) {
-  const def = SCHEMA_MAP.get(name);
-  if (def?.secret) {
-    if (!value) q.run('DELETE FROM settings WHERE key = ?', name);
-    else {
-      q.run(
-        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-        name,
-        JSON.stringify(encrypt(value, settingContext(name)))
-      );
-    }
-  } else {
-    q.run(
-      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-      name,
-      JSON.stringify(value)
-    );
-  }
-  invalidateConfigCache();
-}
-
 /** Droit d'un nouveau compte aux moteurs IA de l'instance, selon le mode d'inscription (1 ou 0). */
 export const instanceKeysForNewAccount = () => (getSetting('registrationMode') === 'own_keys' ? 0 : 1);
 
