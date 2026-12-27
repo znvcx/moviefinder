@@ -7,7 +7,7 @@ import { ambient } from '../components.js';
 import { bindRating, rateControl } from '../rate.js';
 
 // Titres passés, mémorisés sur cet appareil pour ne pas les reproposer.
-const skipKey = () => `mf:calib-skip:${state.me?.id || ''}`;
+const skipKey = () => `mf:calib-skip:${state.me?.user?.id || ''}`;
 function loadSkipped() {
   try {
     return new Set(JSON.parse(localStorage.getItem(skipKey()) || '[]'));

@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-26",
+    "date": "2026-12-27",
     "changes": [
+      "Les titres que tu choisis de passer lors du calibrage restent bien propres à ton compte sur un navigateur partagé.",
       "Les alertes par e-mail évitent mieux les doublons sur la durée.",
       "Tu reçois un message d'erreur clair si tu tentes d'importer une archive ZIP incomplète ou abîmée.",
       "Le bilan affiché après un import de listes compte uniquement les titres réellement ajoutés, sans compter les doublons déjà présents.",
