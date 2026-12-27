@@ -7,6 +7,8 @@ export async function render(el, id) {
   let alive = true;
   let data = await api.get(`/match/${id}`);
   let shown = null;
+  let lastMembers = null;
+  let lastWinners = null;
   let voting = false;
   let version = 0;
   el.innerHTML = `<div class="page narrow match">
@@ -17,10 +19,18 @@ export async function render(el, id) {
   </div>`;
 
   function paint() {
-    $('[data-members]', el).textContent = data.members.map((m) => `${m.you ? 'Toi' : m.name} : ${m.done} sur ${data.items.length}`).join(' · ');
-    $('[data-winners]', el).innerHTML = data.matches.length
-      ? `<section class="match-winners"><h2>Vous êtes d'accord</h2><ul>${data.matches.map((t) => `<li><a href="${titleHref(t)}">${t.poster ? `<img src="${img(t.poster, 'w185')}" alt="">` : ''}<b>${esc(t.title)}</b></a></li>`).join('')}</ul></section>`
-      : '';
+    const membersText = data.members.map((m) => `${m.you ? 'Toi' : m.name} : ${m.done} sur ${data.items.length}`).join(' · ');
+    if (membersText !== lastMembers) {
+      lastMembers = membersText;
+      $('[data-members]', el).textContent = membersText;
+    }
+    const winnersKey = data.matches.map((t) => t.ref).join(',');
+    if (winnersKey !== lastWinners) {
+      lastWinners = winnersKey;
+      $('[data-winners]', el).innerHTML = data.matches.length
+        ? `<section class="match-winners"><h2>Vous êtes d'accord</h2><ul>${data.matches.map((t) => `<li><a href="${titleHref(t)}">${t.poster ? `<img src="${img(t.poster, 'w185')}" alt="">` : ''}<b>${esc(t.title)}</b></a></li>`).join('')}</ul></section>`
+        : '';
+    }
     const next = data.items.find((i) => !(i.ref in data.mine));
     // La carte en cours n'est pas redessinée pendant que les autres votent.
     if (next && next.ref === shown) return;

@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-27",
     "changes": [
+      "L’affichage du match à plusieurs est plus fluide et ne clignote plus pendant que tu votes.",
       "Quelques nettoyages internes ont été effectués pour garder l'application plus simple et plus fiable.",
       "Les titres que tu choisis de passer lors du calibrage restent bien propres à ton compte sur un navigateur partagé.",
       "Les alertes par e-mail évitent mieux les doublons sur la durée.",
