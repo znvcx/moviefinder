@@ -1245,3 +1245,69 @@ test('make-admin : valide les options, efface max_age à la promotion et préser
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
   }
 });
+
+test('score.js : validation des notes, paliers, poids et anciennes notes', async () => {
+  const { MAX, LOVED, LIKED, DISLIKED, isRating, band, ratingWeight, legacyRating } = await import('../public/js/score.js');
+  assert.deepEqual({ MAX, LOVED, LIKED, DISLIKED }, { MAX: 10, LOVED: 9, LIKED: 6, DISLIKED: 4 });
+
+  for (let n = 0; n <= 10; n++) assert.equal(isRating(n), true);
+  for (const bad of [-1, 11, 5.5, '5', null, undefined, NaN]) assert.equal(isRating(bad), false);
+
+  assert.equal(band(0), 'disliked');
+  assert.equal(band(4), 'disliked');
+  assert.equal(band(5), 'mixed');
+  assert.equal(band(6), 'liked');
+  assert.equal(band(8), 'liked');
+  assert.equal(band(9), 'loved');
+  assert.equal(band(10), 'loved');
+  assert.equal(band(null), null);
+  assert.equal(band(-1), null);
+  assert.equal(band(11), null);
+
+  assert.equal(ratingWeight(0), -2.2);
+  assert.equal(ratingWeight(5), 0);
+  assert.equal(ratingWeight(10), 2.3);
+  assert.equal(ratingWeight(null), 0);
+  assert.equal(ratingWeight(11), 0);
+  for (let n = 1; n <= 10; n++) assert.ok(ratingWeight(n) > ratingWeight(n - 1));
+
+  assert.equal(legacyRating(2), 9);
+  assert.equal(legacyRating(1), 7);
+  assert.equal(legacyRating(-1), 3);
+  for (const other of [0, null, undefined, '1']) assert.equal(legacyRating(other), null);
+});
+
+test('rate.js : rendu de rateControl et rateButton selon la note', async () => {
+  const { rateControl, rateButton } = await import('../public/js/rate.js');
+
+  const empty = rateControl();
+  assert.match(empty, /data-rate="" data-band=""/);
+  assert.match(empty, /<output>Sans note<\/output>/);
+  assert.match(empty, /value="5"/);
+  assert.doesNotMatch(empty, /rate-clear/);
+
+  const rated = rateControl({ value: 9, ref: 'm<1>', label: 'Ma <note>', removable: true });
+  assert.match(rated, /data-rate="m&lt;1&gt;"/);
+  assert.match(rated, /data-band="loved"/);
+  assert.match(rated, /<span>Ma &lt;note&gt;<\/span><output>9\/10<\/output>/);
+  assert.match(rated, /<button type="button" class="link rate-clear" >/);
+
+  const removableNull = rateControl({ value: null, ref: 't2', removable: true });
+  assert.match(removableNull, /class="link rate-clear" hidden/);
+
+  const btnEmpty = rateButton('m1', null, false);
+  assert.match(btnEmpty, /class="mark mark-rate"/);
+  assert.doesNotMatch(btnEmpty, /class="mark mark-rate on"/);
+  assert.match(btnEmpty, /aria-label="Noter"/);
+  assert.doesNotMatch(btnEmpty, /<span>Noter<\/span>/);
+
+  const btnFull = rateButton('m1', {}, true);
+  assert.match(btnFull, /<span>Noter<\/span>/);
+
+  const btnZero = rateButton('m1', { rating: 0 }, true);
+  assert.match(btnZero, /class="mark mark-rate on"/);
+  assert.match(btnZero, /data-band="disliked"/);
+  assert.match(btnZero, /aria-label="Ta note : 0\/10"/);
+  assert.match(btnZero, /<b>0\/10<\/b>/);
+  assert.doesNotMatch(btnZero, /<span>Noter<\/span>/);
+});

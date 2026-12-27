@@ -980,3 +980,74 @@ test('sécurité API et import : anti-CSRF sur listes/partages/stremio/import et
   assert.equal(end.stats.seen, 1);
   assert.equal(end.stats.watchlist, 1);
 });
+
+test('pages publiques : redirections, JSON-LD, slash final et page introuvable', async () => {
+  const origin = new URL(base).origin;
+
+  for (const path of ['/index.html', '/INDEX.HTML']) {
+    const res = await fetch(origin + path, { redirect: 'manual' });
+    assert.equal(res.status, 301);
+    assert.equal(res.headers.get('location'), '/');
+  }
+
+  for (const [from, to] of [['/a-propos/', '/a-propos'], ['/changelog/', '/changelog']]) {
+    const res = await fetch(origin + from, { redirect: 'manual' });
+    assert.equal(res.status, 301);
+    assert.equal(res.headers.get('location'), to);
+  }
+
+  const homeHtml = await (await fetch(`${origin}/`)).text();
+  assert.ok(homeHtml.includes('application/ld+json'));
+  const aboutHtml = await (await fetch(`${origin}/a-propos`)).text();
+  assert.ok(!aboutHtml.includes('application/ld+json'));
+
+  const detailSlash = await fetch(`${origin}/t/movie/496243/`);
+  assert.equal(detailSlash.status, 200);
+  assert.equal(detailSlash.headers.get('x-robots-tag'), 'noindex');
+
+  const missing = await fetch(`${origin}/page-inexistante`);
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get('x-robots-tag'), 'noindex');
+  const missingHtml = await missing.text();
+  assert.match(missingHtml, /Page introuvable/);
+  assert.ok(!missingHtml.includes('js/app.js'));
+});
+
+test('routes complémentaires : calibrage, disponibilité, suppression des recherches et fournisseurs', async () => {
+  const u = ssoClient('routes-extra');
+
+  const providers = await u('GET', '/me/providers');
+  assert.equal(providers.status, 200);
+  assert.ok(providers.data.providers && typeof providers.data.providers === 'object');
+  assert.ok(providers.data.providers.anthropic && providers.data.providers.openai && providers.data.providers.openai_compatible);
+
+  const cal = await u('GET', '/calibrate?round=1');
+  assert.equal(cal.status, 200);
+  assert.ok(Array.isArray(cal.data.items));
+
+  // Sans plateformes configurées, la disponibilité reste vide sans erreur.
+  const availEmpty = await u('GET', '/library/availability?list=watchlist');
+  assert.equal(availEmpty.status, 200);
+  assert.deepEqual(availEmpty.data, { services: {} });
+
+  await u('PATCH', '/me', { providers: [8] });
+  await u('PUT', '/marks/movie/496243', { watchlist: true });
+  const avail = await u('GET', '/library/availability?list=watchlist');
+  assert.equal(avail.status, 200);
+  assert.equal(typeof avail.data.services, 'object');
+  assert.equal((await u('GET', '/library/availability?list=l:inexistant')).status, 404);
+
+  // Suppression d'une recherche et purge de l'historique (avec ses partages).
+  const s1 = done((await u('POST', '/search', { prompt: 'Un film coréen', media: 'movie' })).data).search;
+  const s2 = done((await u('POST', '/search', { prompt: 'Un thriller coréen', media: 'movie' })).data).search;
+  const sh1 = await u('POST', '/shares', { kind: 'search', target: s1.id });
+  assert.equal(sh1.status, 201);
+
+  assert.equal((await u('DELETE', `/search/${s1.id}`)).status, 200);
+  assert.equal((await u('GET', `/search/${s1.id}`)).status, 404);
+  assert.equal((await client()('GET', `/shared/${sh1.data.token}`)).status, 404);
+
+  assert.equal((await u('DELETE', '/search')).status, 200);
+  assert.equal((await u('GET', `/search/${s2.id}`)).status, 404);
+  assert.deepEqual((await u('GET', '/search')).data.searches, []);
+});
