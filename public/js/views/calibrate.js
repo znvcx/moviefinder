@@ -30,6 +30,8 @@ export async function render(el) {
   let unbindRating;
   const skipped = loadSkipped();
   const shown = new Set();
+  // Choix faits pendant cette visite, pour pouvoir revenir en arrière.
+  const history = [];
   el.innerHTML = `<div class="page calib">
     <header class="calib-head">
       <h1 class="h-page">Ton avis sur des titres connus</h1>
@@ -42,12 +44,13 @@ export async function render(el) {
         <button type="button" class="calib-pass" data-choice="skip">${icon('right')}<span>Passer<small>pas vu, ou pas d'avis</small></span><kbd>↓</kbd></button>
         <button type="button" class="calib-pass" data-choice="seen">${icon('seen')}<span>Vu, sans avis<small>ne plus me le suggérer</small></span><kbd>V</kbd></button>
       </div>
-      <p class="calib-count"><span data-count>0</span> avis donnés. <a href="#/" class="link" data-done>Terminer</a></p>
+      <p class="calib-count"><span data-count>0</span> avis donnés. <a href="#/" class="link" data-done>Terminer</a> <button type="button" class="link" data-back hidden>Revenir au titre précédent</button></p>
     </div>
   </div>`;
   const deck = $('.deck', el);
   const ratingBox = $('.calib-rate', el);
   const neutral = $('.calib-neutral', el);
+  const backButton = $('[data-back]', el);
 
   async function refill() {
     if (refilling || round > 5) return;
@@ -72,6 +75,7 @@ export async function render(el) {
     unbindRating?.();
     const top = queue.slice(0, 3);
     ratingBox.hidden = neutral.hidden = !top.length;
+    backButton.hidden = !history.length;
     if (!top.length) {
       deck.innerHTML = `<div class="deck-empty"><p>Plus de titres à proposer pour le moment.</p><a class="btn btn-lamp" href="#/">Voir mes suggestions</a></div>`;
       return;
@@ -93,8 +97,7 @@ export async function render(el) {
   async function choose(choice, note, expected = queue[0]) {
     const t = queue[0];
     if (!t || t !== expected || saving) return;
-    saving = true;
-    for (const button of neutral.querySelectorAll('button')) button.disabled = true;
+    lock(true);
     try {
       if (choice === 'skip') {
         skipped.add(t.ref);
@@ -104,16 +107,46 @@ export async function render(el) {
         setMark(t.ref, mark);
         $('[data-count]', el).textContent = String(++count);
       }
+      history.push({ t, choice });
       queue.shift();
       if (!queue.length) await refill().catch(toastError);
       paint();
       if (choice === 'rate') $('.rate input', ratingBox)?.focus({ preventScroll: true });
     } finally {
-      saving = false;
-      for (const button of neutral.querySelectorAll('button')) button.disabled = false;
+      lock(false);
     }
   }
 
+  function lock(on) {
+    saving = on;
+    for (const button of [...neutral.querySelectorAll('button'), backButton]) button.disabled = on;
+  }
+
+  // Remet le dernier titre en tête et efface l'avis donné (/calibrate ne propose que des titres sans avis).
+  async function back() {
+    const last = history.at(-1);
+    if (!last || saving) return;
+    lock(true);
+    try {
+      const { t, choice } = last;
+      if (choice === 'skip') {
+        skipped.delete(t.ref);
+        saveSkipped(skipped);
+      } else {
+        const { mark } = await api.put(`/marks/${t.media}/${t.id}`, { seen: false, rating: null, watchlist: false, hidden: false });
+        setMark(t.ref, mark);
+        $('[data-count]', el).textContent = String(--count);
+      }
+      history.pop();
+      queue.unshift(t);
+      paint();
+      $('.card.is-top', deck)?.focus({ preventScroll: true });
+    } finally {
+      lock(false);
+    }
+  }
+
+  backButton.addEventListener('click', () => back().catch(toastError));
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-choice]');
     if (b) choose(b.dataset.choice).catch(toastError);
