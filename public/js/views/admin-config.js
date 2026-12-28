@@ -531,6 +531,9 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
     });
   }
 
+  // Libellé lisible d'un paramètre ; l'identifiant ne sert qu'à défaut (paramètre disparu du schéma).
+  const labelOf = (key, fallback) => fieldByKey.get(key)?.label || fallback || key;
+
   function showHistoryModal() {
     const body = audit.length
       ? `<div class="cfg-audit-list">${audit
@@ -547,7 +550,7 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
               </div>
             </div>
             <ul class="cfg-audit-diff">
-              ${(a.diff || []).map((d) => `<li><code>${esc(d.key)}</code> : <span>${esc(formatValue(fieldByKey.get(d.key), d.from))}</span> → <b>${esc(formatValue(fieldByKey.get(d.key), d.to))}</b></li>`).join('')}
+              ${(a.diff || []).map((d) => `<li>${esc(labelOf(d.key, d.label))} : <span>${esc(formatValue(fieldByKey.get(d.key), d.from))}</span> → <b>${esc(formatValue(fieldByKey.get(d.key), d.to))}</b></li>`).join('')}
             </ul>
           </article>`
           )
@@ -642,7 +645,7 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
       try {
         const res = await api.post('/admin/config/import', { payload: raw, dryRun: true });
         if (!res.ok) {
-          reportBox.innerHTML = `<div class="warn-line"><b>Erreurs de validation :</b><ul>${res.errors.map((e) => `<li><code>${esc(e.key)}</code> : ${esc(e.error)}</li>`).join('')}</ul></div>`;
+          reportBox.innerHTML = `<div class="warn-line"><b>Erreurs de validation :</b><ul>${res.errors.map((e) => `<li>${e.key === '*' ? '' : `${esc(labelOf(e.key))} : `}${esc(e.error)}</li>`).join('')}</ul></div>`;
           return;
         }
         parsedPayload = raw;
