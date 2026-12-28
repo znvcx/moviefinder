@@ -170,6 +170,29 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
     return patch;
   };
 
+  let publishing = 0; // PATCH en cours : un effacement déjà envoyé ne peut plus être annulé.
+
+  // Effacement en attente = brouillon vide (la saisie vide, elle, retire le brouillon).
+  const secretUi = (key) => {
+    const info = saved[key] || { configured: false, hint: null };
+    const clearing = secretEdits.get(key) === '';
+    let placeholder = 'Aucun secret enregistré';
+    if (clearing) placeholder = 'Sera effacé à l’enregistrement';
+    else if (info.configured) placeholder = `Configuré (${info.hint || '••••'}) — saisir pour remplacer`;
+    return { configured: info.configured, placeholder, button: clearing ? 'Conserver' : 'Effacer', locked: clearing && publishing > 0 };
+  };
+
+  const syncSecretControl = (key) => {
+    const { placeholder, button, locked } = secretUi(key);
+    const input = $(`[data-key-secret="${CSS.escape(key)}"]`, container);
+    if (input) input.placeholder = placeholder;
+    const btn = $(`[data-clear-secret="${CSS.escape(key)}"]`, container);
+    if (btn) {
+      btn.textContent = button;
+      btn.disabled = locked;
+    }
+  };
+
   function renderControl(def) {
     const id = `cfg-${def.key.replace(/[^a-z0-9]/gi, '-')}`;
     const val = draft[def.key];
@@ -226,11 +249,11 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
     }
 
     if (def.type === 'secret') {
-      const info = saved[def.key] || { configured: false, hint: null };
+      const ui = secretUi(def.key);
       const pending = secretEdits.has(def.key);
       return `<div class="cfg-secret">
-        <input id="${id}" type="password" data-key-secret="${esc(def.key)}" maxlength="${def.maxLength ?? 256}" placeholder="${info.configured ? `Configuré (${esc(info.hint || '••••')}) — saisir pour remplacer` : 'Aucun secret enregistré'}" autocomplete="new-password" spellcheck="false" value="${pending ? esc(secretEdits.get(def.key)) : ''}">
-        ${info.configured ? `<button type="button" class="btn btn-ghost btn-sm" data-clear-secret="${esc(def.key)}">Effacer</button>` : ''}
+        <input id="${id}" type="password" data-key-secret="${esc(def.key)}" maxlength="${def.maxLength ?? 256}" placeholder="${esc(ui.placeholder)}" autocomplete="new-password" spellcheck="false" value="${pending ? esc(secretEdits.get(def.key)) : ''}">
+        ${ui.configured ? `<button type="button" class="btn btn-ghost btn-sm" data-clear-secret="${esc(def.key)}" ${ui.locked ? 'disabled' : ''}>${ui.button}</button>` : ''}
       </div>`;
     }
 
@@ -459,8 +482,14 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
     }
     const saveBtn = $('[data-cfg-save]', container);
     if (saveBtn) saveBtn.disabled = true;
+    const syncPendingSecrets = () => {
+      for (const key of secretEdits.keys()) syncSecretControl(key);
+    };
     try {
-      const res = await api.patch('/admin/config', { values: patchFromDirty() });
+      const values = patchFromDirty();
+      publishing++;
+      syncPendingSecrets();
+      const res = await api.patch('/admin/config', { values });
       saved = deepClone(res.values);
       draft = deepClone(res.values);
       secretEdits.clear();
@@ -476,6 +505,9 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
     } catch (err) {
       toastError(err);
       if (saveBtn) saveBtn.disabled = false;
+    } finally {
+      publishing--;
+      syncPendingSecrets();
     }
   }
 
@@ -833,6 +865,7 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
       el.addEventListener('input', () => {
         if (el.value === '') secretEdits.delete(key);
         else secretEdits.set(key, el.value);
+        syncSecretControl(key);
         refreshRow(key);
       });
     }
@@ -840,9 +873,14 @@ export async function mountConfigPanel(container, { onSaved } = {}) {
     for (const btn of $$('[data-clear-secret]', container)) {
       btn.addEventListener('click', () => {
         const key = btn.dataset.clearSecret;
-        secretEdits.set(key, '');
+        const keep = secretEdits.get(key) === '';
+        if (keep) secretEdits.delete(key);
+        else secretEdits.set(key, '');
+        const input = $(`[data-key-secret="${CSS.escape(key)}"]`, container);
+        if (input) input.value = '';
+        syncSecretControl(key);
         refreshRow(key);
-        toast('Le secret sera effacé à l’enregistrement.');
+        toast(keep ? 'Le secret sera conservé.' : 'Le secret sera effacé à l’enregistrement.');
       });
     }
 

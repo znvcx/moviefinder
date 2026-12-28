@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-28",
     "changes": [
+      "Dans l’administration, tu peux maintenant revenir sur l’effacement d’un seul réglage confidentiel sans perdre tes autres modifications.",
       "Dans l'administration, l'historique et l'import des réglages sont plus faciles à comprendre."
     ]
   },
