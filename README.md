@@ -8,6 +8,8 @@ Application web auto-hébergeable, multi-utilisateurs, avec ta propre clé d'IA 
 
 *English: MovieFinder is a self-hosted, multi-user film & TV finder. Describe what you want to watch in plain words; an AI engine of your choice (bring your own key) turns it into a search plan, real titles are gathered and verified on TMDB, then the AI picks the best matches and explains each one, using your watch history and ratings. The interface is in French.*
 
+![Une demande de film dans MovieFinder, et les titres proposés avec leur explication](docs/accueil.webp)
+
 ## Ce que ça fait
 
 - **Recherche en langage naturel**, en direct : on voit le moteur comprendre la demande, fouiller TMDB, vérifier les fiches, puis choisir.
