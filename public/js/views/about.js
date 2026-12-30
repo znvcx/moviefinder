@@ -71,6 +71,7 @@ export function aboutContent(name, version, signedIn = false) {
       <h2>Ce qui sort d’ici, et vers qui</h2>
       <dl class="about-flows">${FLOWS.map(([who, what]) => `<div><dt>${who}</dt><dd>${what}</dd></div>`).join('')}</dl>
       <p>Aucune publicité, aucun traceur, aucun script venu d’ailleurs. Un lien de partage que tu crées est lisible par toute personne qui le possède, jusqu’à ce que tu l’arrêtes.</p>
+      <p>Si la personne qui l’administre l’a accepté, cette instance envoie chaque semaine sa version et son nombre de comptes à ping.zrx.one. Rien sur toi.</p>
       ${signedIn ? engineLine() + '<p><a class="link" href="#/reglages">Télécharger mes données ou supprimer mon compte</a></p>' : ''}
     </section>
 

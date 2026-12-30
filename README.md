@@ -118,6 +118,12 @@ npm run reset-link -- personne@exemple.org   # lien de mot de passe oublié (48 
 
 La sauvegarde et la restauration de la base se font aussi depuis l'administration. Une restauration remplace la base au redémarrage (l'ancienne est gardée dans `moviefinder.before-restore.db`) : l'application doit tourner sous un superviseur qui la relance (systemd, `Restart=on-failure`).
 
+## Participation aux statistiques
+
+À sa première visite, l'administrateur voit un écran qui lui demande si son instance peut être comptée. Sans son accord, rien n'est envoyé. S'il accepte, l'instance envoie une fois par semaine à [ping.zrx.one](https://ping.zrx.one/) : un numéro tiré au hasard, le nom et la version de l'application, le nombre de comptes et le nombre de comptes actifs depuis 30 jours. Aucun nom, aucune adresse, aucun contenu.
+
+Le choix se change à tout moment dans **Administration**, « Participation » ; l'instance est alors retirée des chiffres. `TELEMETRY_URL=` (vide) supprime la question et tout envoi.
+
 ## Sécurité
 
 - Clés API (IA et TMDB) chiffrées en AES-256-GCM, liées à leur ligne en base ; jamais renvoyées au navigateur. Le secret vit hors de la base.

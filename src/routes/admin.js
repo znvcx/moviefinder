@@ -26,6 +26,7 @@ import { config } from '../config.js';
 import { sendMail, mailSettings } from '../services/mail.js';
 import { validRegion, validLanguage, createResetToken } from './auth.js';
 import { AGE_CHOICES } from '../tmdb/certs.js';
+import { telemetryStatus, setTelemetry } from '../services/telemetry.js';
 
 export const router = Router();
 
@@ -74,6 +75,14 @@ router.patch('/settings', (req, res) => {
   }
   updateSettings(patch, req.user.id, { action: 'update', summary: 'Mise à jour des réglages' });
   res.json({ settings: allSettings(), configVersion: getConfigVersion(), publicConfig: publicConfig() });
+});
+
+// ---------------------------------------------------------------- participation aux statistiques communes
+
+router.get('/telemetry', (_req, res) => res.json(telemetryStatus()));
+router.post('/telemetry', (req, res) => {
+  if (typeof req.body.enabled !== 'boolean') throw new HttpError(400, 'Réponds par oui ou par non.');
+  res.json(setTelemetry(req.body.enabled));
 });
 
 // ---------------------------------------------------------------- panneau de configuration dynamique

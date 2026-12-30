@@ -16,6 +16,7 @@ const SHELL = [
   'js/engines.js',
   'js/footer.js',
   'js/state.js',
+  'js/telemetry.js',
   'js/score.js',
   'js/rate.js',
   'js/ui.js',

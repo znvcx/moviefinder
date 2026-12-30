@@ -9,6 +9,7 @@ import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
 import { getSetting, tmdbStatus, publicConfig, getConfigVersion, instanceKeysForNewAccount } from '../services/settings.js';
 import { userLimits } from '../services/limits.js';
+import { askTelemetry } from '../services/telemetry.js';
 import { enginesFor, usedToday, listEngines, hasInstanceAccess, canUseOwnKeys } from '../services/engines.js';
 
 export const router = Router();
@@ -34,6 +35,7 @@ export function mePayload(userId) {
     u.id
   );
   return {
+    telemetryAsk: askTelemetry(u.role === 'admin'),
     user: {
       id: u.uuid,
       email: u.email,

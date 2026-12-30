@@ -19,6 +19,7 @@ const app = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 's
     TMDB_BASE_URL: base,
     TMDB_IMAGE_BASE: `${base}/t/p`,
     ALLOW_PRIVATE_URLS: 'true',
+    TELEMETRY_URL: '',
   },
 });
 const stop = () => {

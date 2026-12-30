@@ -15,6 +15,7 @@ import { router as stremioRoutes } from './routes/stremio.js';
 import { router as lifeRoutes } from './routes/life.js';
 import { router as tonightRoutes } from './routes/tonight.js';
 import { publicPages, notFound } from './routes/pages.js';
+import { startTelemetry } from './services/telemetry.js';
 import { getSetting, tmdbStatus, publicConfig, getConfigVersion } from './services/settings.js';
 import { trending } from './tmdb/api.js';
 import { mailPublicRouter, mailMeRouter, startMailScheduler } from './services/mail-notify.js';
@@ -172,6 +173,9 @@ const server = app.listen(config.port, config.host, () => {
 
 // Envois d'e-mails et recherche des alertes en arrière-plan (seulement pour qui a demandé les e-mails).
 startMailScheduler({ refresh: refreshAlerts });
+
+// Statistiques communes : une fois par semaine, seulement si l'administrateur a dit oui.
+startTelemetry();
 
 let stopping = false;
 function shutdown(signal, code = 0) {

@@ -24,6 +24,7 @@ import * as journal from './views/journal.js';
 import * as alertsView from './views/alerts.js';
 import * as subscriptions from './views/subscriptions.js';
 import { footer } from './footer.js';
+import { mountTelemetryAsk } from './telemetry.js';
 
 const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
@@ -261,6 +262,28 @@ async function route() {
   const standalone = pub && !(pub[2] && state.me);
   const found = standalone ? pub : state.me ? routes.find(([re]) => re.test(address)) : [/^/, auth];
   if (!found) return go('#/');
+  // Question à l'administrateur, seule à l'écran, tant qu'il n'a pas répondu.
+  if (state.me?.telemetryAsk && !standalone) {
+    if (currentKey === 'telemetry') return;
+    cleanup?.();
+    cleanup = null;
+    shellCleanup?.();
+    shellCleanup = null;
+    currentKey = 'telemetry';
+    renderCount++;
+    ambient(null);
+    document.title = state.about.name;
+    app.innerHTML = `<div class="tele-brand"><span class="brand">${wordmark(state.about.name)}</span></div><main></main>`;
+    window.scrollTo({ top: 0 });
+    await mountTelemetryAsk($('main', app), async (answered) => {
+      if (answered) state.me = await api.get('/auth/me').catch(() => ({ ...state.me, telemetryAsk: false }));
+      else state.me.telemetryAsk = false;
+      currentKey = null;
+      app.innerHTML = '';
+      route();
+    });
+    return;
+  }
   const [re, view, nav] = found;
   const inShell = state.me && !standalone;
   const key = view === auth ? 'auth' : address;

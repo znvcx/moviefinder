@@ -41,6 +41,8 @@ export const config = {
   allowPrivateUrls: bool(process.env.ALLOW_PRIVATE_URLS, false),
   // Catalogue public d'où viennent les tarifs des modèles (vide : jamais appelé, la grille intégrée sert seule).
   pricesUrl: process.env.PRICES_URL ?? 'https://openrouter.ai/api/v1/models',
+  // Statistiques communes (instances et comptes), envoyées seulement si l'administrateur dit oui. Vide : la question n'est pas posée.
+  telemetryUrl: process.env.TELEMETRY_URL ?? 'https://ping.zrx.one/',
   // Code à saisir pour devenir administrateur en créant le premier compte (généré par le paquet YunoHost).
   setupCode: process.env.SETUP_CODE || '',
   // Chemin public de l'application derrière le proxy (ex. /moviefinder). Sert à limiter le cookie de session.

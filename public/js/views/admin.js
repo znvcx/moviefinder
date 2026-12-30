@@ -4,6 +4,7 @@ import { esc, $, $$, nf, timeAgo, toast, toastError, debounce, icon, appUrl, cop
 import { mountEngines } from '../engines.js';
 import { modal } from '../components.js';
 import { mountConfigPanel } from './admin-config.js';
+import { mountTelemetryCard } from '../telemetry.js';
 
 const plural = (n, one, many = `${one}s`) => (n > 1 ? many : one);
 const usd = (v) => `${Number(v || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
@@ -14,6 +15,7 @@ const TABS = [
   ['users', 'Comptes'],
   ['usage', 'Consommation'],
   ['backup', 'Sauvegarde'],
+  ['participation', 'Participation'],
 ];
 
 export async function render(el) {
@@ -79,6 +81,13 @@ export async function render(el) {
       </section>
     </div>
 
+    <div data-tab-panel="participation" hidden>
+      <section class="panel">
+        <h2>Participation aux statistiques</h2>
+        <div data-telemetry></div>
+      </section>
+    </div>
+
     <div data-tab-panel="backup" hidden>
       <section class="panel">
         <h2>Sauvegarde</h2>
@@ -113,6 +122,8 @@ export async function render(el) {
   for (const b of $$('[data-admin-tab]', el)) {
     b.addEventListener('click', () => switchTab(b.dataset.adminTab));
   }
+
+  mountTelemetryCard($('[data-telemetry]', el));
 
   cleanupConfig = await mountConfigPanel($('[data-config-root]', el), {
     onSaved: async () => {
