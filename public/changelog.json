@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.2.26",
     "date": "2026-12-30",
     "changes": [
       "Si tu administres une instance, tu choisis si elle est comptée dans les statistiques communes. Rien n'est envoyé sans ton accord.",
