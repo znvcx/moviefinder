@@ -158,7 +158,8 @@ function bindShell(signal) {
   document.addEventListener(
     'keydown',
     (e) => {
-      if (e.key !== 'Escape' || pop.hidden) return;
+      // Une fenêtre ouverte par-dessus reçoit Échap en premier, puis rend elle-même le focus au menu.
+      if (e.key !== 'Escape' || pop.hidden || $('dialog[open]')) return;
       // Le focus revient au bouton s'il était dans le menu ; ailleurs dans la page, il ne bouge pas.
       const inside = pop.contains(document.activeElement);
       close();

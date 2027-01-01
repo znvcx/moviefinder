@@ -3,6 +3,7 @@
     "version": null,
     "date": "2027-01-01",
     "changes": [
+      "Au clavier, fermer une fenêtre te ramène plus sûrement là où tu en étais.",
       "Le menu de ton compte se ferme maintenant d'une simple touche au clavier."
     ]
   },

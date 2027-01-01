@@ -1269,7 +1269,8 @@ test('menu du compte : Échap le ferme et rend le focus au bouton', async () => 
   });
   const pop = Object.assign(new EventTarget(), { hidden: true, contains: (node) => node === item });
   const ac = new AbortController();
-  const $ = (sel) => ({ '.avatar': btn, '.menu-pop': pop })[sel] ?? null;
+  let dialog = null;
+  const $ = (sel) => ({ '.avatar': btn, '.menu-pop': pop, 'dialog[open]': dialog })[sel] ?? null;
   vm.runInNewContext(`${code}\nbindShell(signal);`, { document, $, signal: ac.signal, bindQuick() {} });
   const press = (key) => document.dispatchEvent(Object.assign(new Event('keydown'), { key }));
   const open = (focused) => {
@@ -1296,6 +1297,19 @@ test('menu du compte : Échap le ferme et rend le focus au bouton', async () => 
   document.activeElement = item;
   press('Escape');
   assert.equal(document.activeElement, item);
+
+  // Fenêtre apparue par-dessus le menu : Échap est pour elle, le menu reste là pour reprendre le focus.
+  open(item);
+  dialog = {};
+  document.activeElement = prompt;
+  press('Escape');
+  assert.equal(pop.hidden, false, 'le menu attend la fermeture de la fenêtre');
+  assert.equal(document.activeElement, prompt);
+  dialog = null;
+  document.activeElement = item;
+  press('Escape');
+  assert.equal(pop.hidden, true);
+  assert.equal(document.activeElement, btn);
 
   // Coque démontée : l'écouteur est retiré.
   open(item);
