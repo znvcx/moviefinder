@@ -1246,6 +1246,64 @@ test('make-admin : valide les options, efface max_age à la promotion et préser
   }
 });
 
+test('menu du compte : Échap le ferme et rend le focus au bouton', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const vm = await import('node:vm');
+  // app.js démarre l'application dès son import : seule la fonction qui relie la coque est évaluée ici.
+  const source = fs.readFileSync(path.resolve(import.meta.dirname, '../public/js/app.js'), 'utf8');
+  const code = source.match(/function bindShell\(signal\) \{[\s\S]*?\r?\n\}/)?.[0];
+  assert.ok(code, 'bindShell introuvable dans app.js');
+
+  const document = new EventTarget();
+  const item = {};
+  const prompt = {};
+  const btn = Object.assign(new EventTarget(), {
+    attrs: {},
+    setAttribute(name, value) {
+      this.attrs[name] = value;
+    },
+    focus() {
+      document.activeElement = this;
+    },
+  });
+  const pop = Object.assign(new EventTarget(), { hidden: true, contains: (node) => node === item });
+  const ac = new AbortController();
+  const $ = (sel) => ({ '.avatar': btn, '.menu-pop': pop })[sel] ?? null;
+  vm.runInNewContext(`${code}\nbindShell(signal);`, { document, $, signal: ac.signal, bindQuick() {} });
+  const press = (key) => document.dispatchEvent(Object.assign(new Event('keydown'), { key }));
+  const open = (focused) => {
+    btn.dispatchEvent(new Event('click'));
+    assert.equal(pop.hidden, false);
+    document.activeElement = focused;
+  };
+
+  open(item);
+  press('a');
+  assert.equal(pop.hidden, false, 'une autre touche ne ferme pas le menu');
+  press('Escape');
+  assert.equal(pop.hidden, true);
+  assert.equal(btn.attrs['aria-expanded'], 'false');
+  assert.equal(document.activeElement, btn);
+
+  // Focus hors du menu : il se ferme sans déplacer la saisie en cours.
+  open(prompt);
+  press('Escape');
+  assert.equal(pop.hidden, true);
+  assert.equal(document.activeElement, prompt);
+
+  // Menu déjà fermé : Échap ne touche pas au focus.
+  document.activeElement = item;
+  press('Escape');
+  assert.equal(document.activeElement, item);
+
+  // Coque démontée : l'écouteur est retiré.
+  open(item);
+  ac.abort();
+  press('Escape');
+  assert.equal(pop.hidden, false);
+});
+
 test('score.js : validation des notes, paliers, poids et anciennes notes', async () => {
   const { MAX, LOVED, LIKED, DISLIKED, isRating, band, ratingWeight, legacyRating } = await import('../public/js/score.js');
   assert.deepEqual({ MAX, LOVED, LIKED, DISLIKED }, { MAX: 10, LOVED: 9, LIKED: 6, DISLIKED: 4 });

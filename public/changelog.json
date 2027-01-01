@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2027-01-01",
+    "changes": [
+      "Le menu de ton compte se ferme maintenant d'une simple touche au clavier."
+    ]
+  },
+  {
     "version": "0.2.26",
     "date": "2026-12-30",
     "changes": [

@@ -155,6 +155,17 @@ function bindShell(signal) {
     btn.setAttribute('aria-expanded', String(!pop.hidden));
   });
   document.addEventListener('click', (e) => !e.target.closest('.menu') && close(), { signal });
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || pop.hidden) return;
+      // Le focus revient au bouton s'il était dans le menu ; ailleurs dans la page, il ne bouge pas.
+      const inside = pop.contains(document.activeElement);
+      close();
+      if (inside) btn.focus();
+    },
+    { signal }
+  );
   pop.addEventListener('click', (e) => e.target.closest('a') && close());
   $('[data-logout]')?.addEventListener('click', async () => {
     await api.post('/auth/logout').catch(() => {});
