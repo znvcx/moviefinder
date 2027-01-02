@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2027-01-02",
+    "changes": [
+      "Si ta recherche échoue, tu peux la relancer ou la modifier sans tout retaper."
+    ]
+  },
+  {
     "version": "0.2.26",
     "date": "2026-12-30",
     "changes": [

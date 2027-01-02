@@ -6,6 +6,7 @@ export const state = {
   configVersion: 0,
   previewConfig: null, // brouillon prévisualisé par l'administration
   pending: null, // recherche en cours de lancement { prompt, media, parent, mode }
+  searchDraft: null, // demande à corriger au prochain affichage de l’accueil
   pitches: new Map(), // ref → argument de la dernière recherche (affiché sur la fiche)
   companions: new Set(), // personnes cochées dans « Avec qui ? »
   marks: new Map(), // ref → marque connue côté client, pour garder les vues synchrones

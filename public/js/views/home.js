@@ -29,14 +29,14 @@ export function startSearch(req) {
   go('#/r/en-cours');
 }
 
-export async function render(el) {
+export async function render(el, draft) {
   const me = state.me;
   const first = (me.user.name || '').split(' ')[0];
   const titleSuffix = cfg('content.homeTitleSuffix') || "qu'est-ce qu'on regarde ce soir ?";
   const placeholder = cfg('content.searchPlaceholder') || PLACEHOLDERS[0];
   const maxLen = Number(cfg('behavior.maxPromptLength')) || 600;
   const minLen = Number(cfg('behavior.minPromptLength')) || 2;
-  const defaultMedia = cfg('behavior.defaultMedia') || 'any';
+  const defaultMedia = draft?.media || cfg('behavior.defaultMedia') || 'any';
   const customMoods = Array.isArray(cfg('content.moodSuggestions')) ? cfg('content.moodSuggestions').filter(Boolean) : [];
   const moodsList = customMoods.length ? customMoods.map((label) => [label, label]) : MOODS;
   el.innerHTML = `
@@ -71,6 +71,7 @@ export async function render(el) {
 
   const form = $('#ask', el);
   const prompt = $('#prompt', el);
+  if (draft) prompt.value = draft.prompt;
   let members = [];
   bindCompanions(form);
   loadMembers().then((r) => {
