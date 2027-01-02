@@ -1,5 +1,9 @@
 import { httpError } from '../errors.js';
 import { safeRequest } from '../../lib/net.js';
+import { jsonFormat } from '../infomaniak.js';
+
+/** Réflexion de Grok au plus bas : seul grok-4.3 accepte « none », les suivants la gardent toujours. Un modèle inconnu garde son réglage par défaut. */
+const grokEffort = (model) => (/^grok-4\.3(-|$)/.test(model) ? 'none' : /^grok-(4\.[5-9]|[5-9])(?!.*multi-agent)/.test(model) ? 'low' : null);
 
 /** OpenAI officiel, ou tout serveur compatible (Mistral, OpenRouter, Ollama, LM Studio…). */
 export async function complete({ apiKey, model, baseUrl, provider }, { system, prompt, maxTokens, temperature = 0.5 }) {
@@ -11,7 +15,7 @@ export async function complete({ apiKey, model, baseUrl, provider }, { system, p
       { role: 'system', content: system },
       { role: 'user', content: prompt },
     ],
-    response_format: { type: 'json_object' },
+    response_format: jsonFormat(url),
   };
   // Les modèles récents d'OpenAI attendent max_completion_tokens et n'acceptent pas toujours temperature.
   if (official) {
@@ -21,6 +25,12 @@ export async function complete({ apiKey, model, baseUrl, provider }, { system, p
     if (effort) body.reasoning_effort = effort;
     // Le plafond inclut la réflexion : on laisse de la marge aux modèles qui réfléchissent encore.
     body.max_completion_tokens = effort === 'none' ? maxTokens : Math.max(maxTokens, 2000);
+  } else if (provider === 'xai') {
+    const effort = grokEffort(model);
+    if (effort) body.reasoning_effort = effort;
+    // Chez xAI, ce plafond ne compte que la réponse visible, pas la réflexion.
+    body.max_completion_tokens = maxTokens;
+    body.temperature = temperature;
   } else {
     body.max_tokens = maxTokens;
     body.temperature = temperature;
@@ -36,5 +46,7 @@ export async function complete({ apiKey, model, baseUrl, provider }, { system, p
   const data = await res.json();
   const text = data.choices?.[0]?.message?.content ?? '';
   const u = data.usage || {};
-  return { text, usage: { input: u.prompt_tokens || 0, output: u.completion_tokens || 0 } };
+  // xAI peut ne compter la réflexion, facturée en sortie, que dans le total.
+  const output = Math.max(u.completion_tokens || 0, provider === 'xai' ? (u.total_tokens || 0) - (u.prompt_tokens || 0) : 0);
+  return { text, usage: { input: u.prompt_tokens || 0, output } };
 }

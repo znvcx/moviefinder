@@ -4,7 +4,7 @@ Décris le film ou la série que tu as envie de voir, avec tes mots. MovieFinder
 
 > « Une romance coréenne récente, originale, où deux amis d'enfance se retrouvent des années plus tard »
 
-Application web auto-hébergeable, multi-utilisateurs, avec ta propre clé d'IA (BYOK) : Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, Groq, DeepSeek, xAI, ou n'importe quel serveur compatible OpenAI (Ollama, LM Studio). Sans moteur IA, elle fonctionne quand même en mode simple.
+Application web auto-hébergeable, multi-utilisateurs, avec ta propre clé d'IA (BYOK) : Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, Groq, DeepSeek, Grok (xAI), ou n'importe quel serveur compatible OpenAI (Ollama, LM Studio). Sans moteur IA, elle fonctionne quand même en mode simple.
 
 *English: MovieFinder is a self-hosted, multi-user film & TV finder. Describe what you want to watch in plain words; an AI engine of your choice (bring your own key) turns it into a search plan, real titles are gathered and verified on TMDB, then the AI picks the best matches and explains each one, using your watch history and ratings. The interface is in French.*
 

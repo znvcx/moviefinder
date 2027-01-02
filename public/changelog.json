@@ -3,6 +3,8 @@
     "version": null,
     "date": "2027-01-02",
     "changes": [
+      "Grok est à jour dans la liste des moteurs IA : ses modèles actuels, avec des réponses plus rapides.",
+      "Infomaniak, hébergé en Suisse, se branche maintenant comme serveur compatible : l'adresse à indiquer est donnée dans le formulaire.",
       "La documentation technique de ton instance a été précisée.",
       "La documentation technique de l'application a été mise à jour pour refléter fidèlement son fonctionnement actuel.",
       "Au clavier, fermer une fenêtre te ramène plus sûrement là où tu en étais.",

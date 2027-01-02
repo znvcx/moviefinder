@@ -1,11 +1,11 @@
 // Modèles qu'une clé permet d'utiliser, demandés au fournisseur.
 import { PROVIDERS, baseUrlFor, providerName } from './index.js';
 import { LLMError, httpError, redactSecret } from './errors.js';
-import { knownPrice, learnPrices, perMillion, refreshPrices } from './pricing.js';
+import { knownPrice, learnPrices, perMillion, refreshPrices, vendorOf } from './pricing.js';
 import { safeRequest } from '../lib/net.js';
 
 // Ni du texte, ni une conversation : images, voix, vecteurs, modération…
-const NOT_CHAT = /embed|whisper|tts|dall-e|image|imagen|veo|lyria|banana|audio|realtime|live|moderation|transcri|sora|babbage|davinci|instruct|search|guard|ocr|voxtral|robotics|computer-use|deep-research|aqa|playai|orpheus/i;
+const NOT_CHAT = /embed|whisper|tts|dall-e|image|imagen|veo|lyria|banana|audio|realtime|live|moderation|transcri|sora|babbage|davinci|instruct|search|guard|ocr|voxtral|robotics|computer-use|deep-research|imagine|video|voice|multi-agent|aqa|playai|orpheus/i;
 // Chez OpenAI, ceux-là ne répondent pas à l'adresse « chat/completions » utilisée ici.
 const NOT_OPENAI_CHAT = /codex|-pro(-|$)|^(?!gpt-|o\d|chatgpt-)/i;
 
@@ -66,7 +66,7 @@ export async function listModels({ provider, apiKey, baseUrl }) {
     .map((m) => {
       const price = m.pricing
         ? { input: m.pricing[0], output: m.pricing[1], source: 'openrouter' }
-        : knownPrice(provider, m.id);
+        : knownPrice(vendorOf(provider, baseUrl), m.id);
       return { id: m.id, name: m.name && m.name !== m.id ? m.name : null, price, suggested: advised.includes(m.id) };
     })
     .sort((a, b) => b.suggested - a.suggested || (a.suggested ? advised.indexOf(a.id) - advised.indexOf(b.id) : a.id.localeCompare(b.id, 'fr', { numeric: true })));

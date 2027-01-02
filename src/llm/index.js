@@ -17,8 +17,8 @@ export const PROVIDERS = {
   openrouter: { label: 'OpenRouter', models: ['anthropic/claude-sonnet-5.5', 'openai/gpt-5-mini', 'google/gemini-3.6-flash'], baseUrl: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys' },
   groq: { label: 'Groq', models: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b'], baseUrl: 'https://api.groq.com/openai/v1', keyUrl: 'https://console.groq.com/keys' },
   deepseek: { label: 'DeepSeek', models: ['deepseek-chat'], baseUrl: 'https://api.deepseek.com/v1', keyUrl: 'https://platform.deepseek.com/api_keys' },
-  xai: { label: 'xAI (Grok)', models: ['grok-4-fast', 'grok-4'], baseUrl: 'https://api.x.ai/v1', keyUrl: 'https://console.x.ai' },
-  openai_compatible: { label: 'Autre serveur compatible OpenAI (Ollama, LM Studio…)', short: 'Serveur compatible OpenAI', models: [], custom: true },
+  xai: { label: 'Grok (xAI)', models: ['grok-4.3', 'grok-4.7'], baseUrl: 'https://api.grok.com/v1', keyUrl: 'https://console.x.ai' },
+  openai_compatible: { label: 'Autre serveur compatible OpenAI (Infomaniak, Ollama, LM Studio…)', short: 'Serveur compatible OpenAI', models: [], custom: true },
 };
 
 const clientFor = (provider) => (provider === 'anthropic' ? anthropic : provider === 'gemini' ? gemini : PROVIDERS[provider] ? openai : null);
