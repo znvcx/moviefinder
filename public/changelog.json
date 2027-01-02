@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2027-01-01",
+    "date": "2027-01-02",
     "changes": [
+      "La documentation technique de l'application a été mise à jour pour refléter fidèlement son fonctionnement actuel.",
       "Au clavier, fermer une fenêtre te ramène plus sûrement là où tu en étais.",
       "Le menu de ton compte se ferme maintenant d'une simple touche au clavier."
     ]
