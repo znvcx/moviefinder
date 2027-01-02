@@ -13,7 +13,7 @@ const STEPS = [
 
 let offMark = null;
 
-export async function render(el, id) {
+export async function render(el, id, req) {
   let alive = true;
   let controller = null;
   if (id) {
@@ -30,8 +30,6 @@ export async function render(el, id) {
     };
   }
 
-  const req = state.pending;
-  state.pending = null;
   if (!req) {
     go('#/');
     return;
@@ -99,9 +97,14 @@ export async function render(el, id) {
       $('.leader', el)?.remove();
       el.querySelector('.res').insertAdjacentHTML(
         'beforeend',
-        `<div class="empty"><h2>La recherche n'a pas abouti</h2><p>${esc(err.message)}</p><button class="btn btn-lamp" type="button" data-retry>Réessayer</button></div>`
+        `<div class="empty"><h2>La recherche n'a pas abouti</h2><p>${esc(err.message)}</p><button class="btn btn-lamp" type="button" data-retry>Réessayer</button>
+          ${req.mode === 'new' ? '<button class="btn" type="button" data-edit-search>Modifier ma demande</button>' : ''}</div>`
       );
-      $('[data-retry]', el).addEventListener('click', () => startSearch(req));
+      $('[data-retry]', el).addEventListener('click', () => startSearch(req), { once: true });
+      $('[data-edit-search]', el)?.addEventListener('click', () => {
+        state.searchDraft = { prompt: req.prompt, media: req.media };
+        go('#/');
+      });
     }
   })();
   return () => {

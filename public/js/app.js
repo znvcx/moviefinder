@@ -287,7 +287,9 @@ async function route() {
   const [re, view, nav] = found;
   const inShell = state.me && !standalone;
   const key = view === auth ? 'auth' : address;
-  if (key === currentKey) return;
+  // Un nouvel envoi explicite peut viser la même adresse après une erreur.
+  const launching = address === '#/r/en-cours' && view === results && state.pending;
+  if (key === currentKey && !launching) return;
   cleanup?.();
   cleanup = null;
   currentKey = key;
@@ -303,6 +305,11 @@ async function route() {
   }
   const el = inShell ? $('#view') : app;
   const params = re.exec(address).slice(1);
+  // Consommer la demande avant la transition, même si la navigation est interrompue.
+  if (launching) params.push(undefined, state.pending);
+  if (view === home) params.push(state.searchDraft);
+  state.pending = null;
+  state.searchDraft = null;
   const root = document.createElement('div');
   root.className = 'view-root';
   ambient(null);
